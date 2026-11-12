@@ -124,7 +124,7 @@ const domaines: ServicePage = {
     title: <>Obtenez votre nom de domaine</>,
     description: (
       <>
-        L&rsquo;
+        À l&rsquo;issue d&rsquo;un appel à manifestation d&rsquo;intérêt, l&rsquo;
         <Tooltip title="Agence nationale de la cohésion des territoires">
           <button type="button" className={styles.acronym}>
             ANCT

@@ -246,6 +246,8 @@ export type ServiceBannerBlock = {
 export type ServicePartnerLogo = ServiceIllustration & {
   /** Displayed height, for the logos that do not sit on the shared one. */
   displayHeight?: number;
+  /** Lays the logo out to the column's full width instead of the shared height. */
+  fill?: boolean;
   /** Makes the logo a link to the partner's site. */
   href?: string;
 };

@@ -67,14 +67,22 @@ export default function ServicePartners({ block }: { block: ServicePartnersBlock
                     alt={logo.alt}
                     width={logo.width}
                     height={logo.height}
-                    // Laid out to a fixed height, so the width follows the ratio.
-                    sizes={`${Math.round((height * logo.width) / logo.height)}px`}
-                    style={{ display: "block", width: "auto", height }}
+                    sizes={
+                      logo.fill
+                        ? "(min-width: 768px) 66vw, 100vw"
+                        : `${Math.round((height * logo.width) / logo.height)}px`
+                    }
+                    style={{
+                      display: "block",
+                      ...(logo.fill
+                        ? { width: "100%", height: "auto" }
+                        : { width: "auto", height }),
+                    }}
                   />
                 );
 
                 return (
-                  <li key={index} style={{ flex: "0 0 auto" }}>
+                  <li key={index} style={{ flex: "0 0 auto", ...(logo.fill && { width: "100%" }) }}>
                     {logo.href ? (
                       <Link
                         href={logo.href}
