@@ -34,6 +34,10 @@ class Issues(Enum):
     WEBSITE_HTTP_REDIRECT = "WEBSITE_HTTP_REDIRECT"  # website does not redirect to HTTPS
     WEBSITE_HTTPS_NOWWW = "WEBSITE_HTTPS_NOWWW"  # HTTPS URL without "www" doesn't work/redirect
     WEBSITE_HTTP_NOWWW = "WEBSITE_HTTP_NOWWW"  # HTTP URL without "www" does not work or redirect
+    # Compromised website (see hacked.py)
+    WEBSITE_DEFACED = "WEBSITE_DEFACED"  # page replaced or taken over (spam page, hack notice)
+    WEBSITE_INJECTED = "WEBSITE_INJECTED"  # spam or malicious script added to the site
+    WEBSITE_INJECTED_LIKELY = "WEBSITE_INJECTED_LIKELY"  # same, weaker evidence, to be reviewed
 
     # Issues that are tested in check_dns
     DNS_DOWN = "DNS_DOWN"  # DNS lookup failed on the email domain

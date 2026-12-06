@@ -61,6 +61,15 @@
   width: 20%;
 }
 
+/* With an extra column, the collectivité name gives room to it */
+.listTableWide th:nth-child(1) {
+  width: 38%;
+}
+
+.listTableWide th:nth-child(2) {
+  width: 14%;
+}
+
 .pagination {
   display: flex;
   justify-content: center;

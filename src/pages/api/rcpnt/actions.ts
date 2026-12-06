@@ -27,6 +27,8 @@ export type ActionsResponse = {
     description: string;
     criteria: string[];
     helpUrl?: string;
+    // Extra column of the list of organizations, with the labels of its values
+    column?: { label: string; values: Record<string, string> };
   }[];
   // One group per département
   groups: ActionsGroup[];
@@ -97,12 +99,13 @@ const getActionsInner = async ({ dep, operator, scope }: RpntFilters): Promise<A
   });
 
   return {
-    actions: RPNT_ACTIONS.map(({ id, title, description, criteria, helpUrl }) => ({
+    actions: RPNT_ACTIONS.map(({ id, title, description, criteria, helpUrl, exportColumn }) => ({
       id,
       title,
       description,
       criteria,
       helpUrl,
+      column: exportColumn && { label: exportColumn.label, values: exportColumn.values },
     })),
     groups: rows.map(toGroup),
     operators: operatorRows.map(toGroup),

@@ -12,6 +12,7 @@ from broker import register_task
 from .conformance import Issues, data_checks_doable, validate_conformance
 from .db import find_org_by_siret, list_all_orgs, upsert_issues
 from .defs import EU_COUNTRIES
+from .detect import detect_mail
 from .lib import geoip_countries_by_hostname
 
 logger = logging.getLogger(__name__)
@@ -112,34 +113,35 @@ def check_dns(email_domain):
                 )
             break
 
-    check_spf(email_domain, issues)
+    spf_record = check_spf(email_domain, issues)
     check_dmarc(email_domain, issues)
+
+    mx_hosts = [r.exchange.to_text() for r in non_empty_mx_records]
+    metadata.update(detect_mail([h for h in mx_hosts if isinstance(h, str)], spf_record))
 
     return issues, metadata
 
 
 def check_spf(email_domain, issues):
     """
-    Check SPF record
+    Check SPF record. Returns the SPF record text, or None if there is none.
     """
     try:
         spf_records = dns.resolver.resolve(
             email_domain, "TXT", raise_on_no_answer=False, lifetime=10
         )
-        spf_found = False
         for record in spf_records:
             # Records can be split into multiple strings, join them
             txt = "".join(
                 s.decode("utf-8") if isinstance(s, bytes) else str(s) for s in record.strings
             ).strip()
             if txt.startswith("v=spf1"):
-                spf_found = True
-                break  # Found one, no need to check others
-        if not spf_found:
-            issues[Issues.DNS_SPF_MISSING] = f"No SPF record found for {email_domain}"
+                return txt  # Found one, no need to check others
+        issues[Issues.DNS_SPF_MISSING] = f"No SPF record found for {email_domain}"
     except dns.exception.DNSException:
         # Keep existing behavior: report as missing if lookup fails
         issues[Issues.DNS_SPF_MISSING] = f"No SPF record found for {email_domain}"
+    return None
 
 
 def check_dmarc(email_domain, issues):
