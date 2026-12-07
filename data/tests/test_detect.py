@@ -202,6 +202,18 @@ def test_detect_website(headers, html, expected):
         ('<script src="//cdn.mairie-test.fr/wp-includes/js/a.js"></script>', "wordpress"),
         ('<script src="/media/system/js/core.js"></script>', "joomla"),
         ('<a href="javascript:void(0)//wp-content/">x</a>', None),
+        # The same holds for URLs written in inline scripts, with or without a trailing slash
+        ('<script>var f="https://www.mairie-test.fr/wp-content/plugins"</script>', "wordpress"),
+        ('<script>var f="https://epci.example.fr/wp-content/plugins/x/a.png"</script>', None),
+        (
+            '<script>var f="https://www.mairie-test.fr/wp-content/plugins/x/a.png"</script>',
+            "wordpress",
+        ),
+        ('<script>var f="/wp-content/plugins/x/a.png"</script>', "wordpress"),
+        (
+            '<script>var f={"u":"https:\\/\\/mairie-test.fr\\/wp-includes\\/js\\/a.js"}</script>',
+            "wordpress",
+        ),
         # Malformed URLs must not break the detection
         (
             '<a href="//[contact-form-7 id=4f852f2 title=x]/">a</a>'
@@ -284,6 +296,9 @@ JQUERY = '<script src="/wp-includes/js/jquery/jquery.min.js?ver=3.7.1"></script>
     [
         ("wordpress", {}, '<meta name="generator" content="WordPress 6.8.1">', "6.8.1"),
         ("wordpress", {}, '<meta name="generator" content="WordPress 6.8">', "6.8"),
+        # Attribute order does not matter
+        ("wordpress", {}, '<meta content="WordPress 6.8.2" name="generator">', "6.8.2"),
+        ("spip", {}, '<meta content="SPIP 4.4.33" name="generator" />', "4.4.33"),
         # Generator removed: the version of a core file is used, never the one of a bundled library
         ("wordpress", {}, WP_CORE_CSS, "6.8.7"),
         ("wordpress", {}, JQUERY, None),

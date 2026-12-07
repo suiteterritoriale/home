@@ -84,6 +84,27 @@ class _PageSignals(HTMLParser):
             self.anchors.append((a.get("class", ""), a.get("href", "")))
 
 
+def _parse(html):
+    page = _PageSignals()
+    try:
+        page.feed((html or "")[:MAX_HTML_CHARS])
+        page.close()
+    except Exception:  # noqa: S110
+        pass  # keep whatever was collected before the parser gave up
+    return page
+
+
+# URLs written in inline scripts: absolute ones, and relative ones pointing into a CMS folder
+_SCRIPT_URL = re.compile(
+    r"""(?:(?:https?:)?//[^\s"'\\<>()]+|/[^\s"'\\<>()]*wp-(?:content|includes)/[^\s"'\\<>()]*)"""
+)
+
+
+def _script_urls(scripts):
+    """URLs found in inline scripts, with JSON-escaped slashes ("https:\\/\\/a.fr\\/x") undone."""
+    return [url for script in scripts for url in _SCRIPT_URL.findall(script.replace("\\/", "/"))]
+
+
 def _any(pattern, values):
     return any(re.search(pattern, v, re.IGNORECASE) for v in values)
 
@@ -163,15 +184,11 @@ def detect_website(headers, html, host=None):
     WordPress multisite).
     """
     headers = {k.lower(): v for k, v in (headers or {}).items()}
-    page = _PageSignals()
-    try:
-        page.feed((html or "")[:MAX_HTML_CHARS])
-        page.close()
-    except Exception:  # noqa: S110
-        pass  # keep whatever was collected before the parser gave up
+    page = _parse(html)
     generator = page.meta.get("generator", "")
     powered_by = headers.get("x-powered-by", "")
     own_urls = _own_urls(page.urls, host)
+    own_script_urls = _own_urls(_script_urls(page.scripts), host)
 
     if PARKING_DESCRIPTION.match(page.meta.get("description", "")) and "noindex" in page.meta.get(
         "robots", ""
@@ -217,7 +234,7 @@ def detect_website(headers, html, host=None):
         generator.lower().startswith("wordpress")
         or "https://api.w.org/" in headers.get("link", "")
         or _any(r"(^|/)wp-(content|includes)/", own_urls)
-        or _any(r"/wp-(content/(plugins|themes)|includes)/", page.scripts)
+        or _any(r"(^|/)wp-(content/(plugins|themes)|includes)(/|$)", own_script_urls)
     ):
         return "wordpress"
     if generator.lower().startswith("joomla") or _any(
@@ -270,9 +287,6 @@ _WP_CORE_FILES = re.compile(
     r"|css/dist/block-library/(?:style|theme)(?:\.min)?\.css|css/dashicons(?:\.min)?\.css"
     r"|js/wp-embed\.min\.js)\?ver=(\d+\.\d+(?:\.\d+)?)"
 )
-_GENERATOR_META = re.compile(
-    r"""<meta[^>]+name=["']generator["'][^>]+content=["']([^"']{1,120})""", re.IGNORECASE
-)
 
 
 def detect_version(provider, headers, html):
@@ -280,8 +294,7 @@ def detect_version(provider, headers, html):
     full version, Drupal its major version, SPIP and Ibexa their full version."""
     headers = {k.lower(): v for k, v in (headers or {}).items()}
     html = (html or "")[:MAX_HTML_CHARS]
-    match = _GENERATOR_META.search(html)
-    generator = match.group(1) if match else ""
+    generator = _parse(html).meta.get("generator", "")
     found = None
     if provider == "wordpress":
         found = re.match(r"WordPress (\d+\.\d+(?:\.\d+)?)", generator) or _WP_CORE_FILES.search(

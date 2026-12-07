@@ -31,8 +31,11 @@ MAX_HTML_CHARS = 300_000
 TAG_WITH_STYLE = re.compile(r"""<(\w+)\b[^>]*?style=["']([^"']*)["'][^>]*>""", re.I)
 HIDDEN_STYLE = re.compile(
     r"(?:left|top|right|bottom):-\d{3,}|text-indent:-\d{3,}|display:none|visibility:hidden"
-    r"|font-size:0(?:px)?(?:;|$)|height:[0-2](?:\.\d+)?px|opacity:0(?:;|$)|clip:rect\(0"
+    r"|font-size:(?:0(?:px)?(?:;|$)|1px)|height:[0-2](?:\.\d+)?px|opacity:0(?:;|$)|clip:rect\(0"
 )
+VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}  # fmt: skip
+# How far a hidden element is followed to find its end
+MAX_ELEMENT_CHARS = 1500
 OFFSCREEN = re.compile(r"(?:left|top|right|bottom|text-indent):-\d{3,}(?:px)?(?![\d%.]|em|vw)")
 # Text shrunk to nothing: no legitimate reason to put spam words there
 TINY = re.compile(r"height:[0-2](?:\.\d+)?px|font-size:[01]px|font-size:0(?:;|$)")
@@ -138,7 +141,7 @@ def _hostname(url):
 class _VisibleText(HTMLParser):
     """Text of the page, without scripts, styles and other non-rendered elements."""
 
-    SKIP = {"script", "style", "noscript", "template", "svg", "head"}
+    SKIP = {"script", "style", "noscript", "template", "svg"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -147,16 +150,25 @@ class _VisibleText(HTMLParser):
         self.lang = ""
         self._skip = 0
         self._in_title = False
+        # The head ends with its closing tag or at the start of the body, whichever comes first,
+        # so that a page without </head> keeps its text
+        self._in_head = False
 
     def handle_starttag(self, tag, attrs):
         if tag == "html":
             self.lang = dict(attrs).get("lang") or ""
+        if tag == "head":
+            self._in_head = True
+        if tag == "body":
+            self._in_head = False
         if tag == "title":
             self._in_title = True
         if tag in self.SKIP:
             self._skip += 1
 
     def handle_endtag(self, tag):
+        if tag == "head":
+            self._in_head = False
         if tag == "title":
             self._in_title = False
         if tag in self.SKIP and self._skip:
@@ -165,7 +177,7 @@ class _VisibleText(HTMLParser):
     def handle_data(self, data):
         if self._in_title:
             self.title += data
-        elif not self._skip:
+        elif not self._skip and not self._in_head:
             self.parts.append(data)
 
 
@@ -181,6 +193,22 @@ def _parse(html):
     return text, title, parser.lang
 
 
+def _element_html(html, start_tag):
+    """The HTML of the element opened by the regex match `start_tag`: up to its matching closing
+    tag (nested elements of the same name included), just the tag for a void element, and at
+    most MAX_ELEMENT_CHARS for an element that is never closed."""
+    tag = start_tag.group(1).lower()
+    if tag in VOID_TAGS or start_tag.group(0).endswith("/>"):
+        return start_tag.group(0)
+    limit = min(len(html), start_tag.end() + MAX_ELEMENT_CHARS)
+    depth = 1
+    for m in re.finditer(rf"<(/?){tag}\b[^>]*>", html[start_tag.end() : limit], re.I):
+        depth += -1 if m.group(1) else 1
+        if depth == 0:
+            return html[start_tag.start() : start_tag.end() + m.end()]
+    return html[start_tag.start() : limit]
+
+
 def hidden_spam(html, own):
     """(number of hidden spam elements, external domains linked from them)."""
 
@@ -192,8 +220,7 @@ def hidden_spam(html, own):
         style = m.group(2).lower().replace(" ", "")
         if not HIDDEN_STYLE.search(style):
             continue
-        segment = html[m.start() : m.end() + 1500]
-        segment = re.split(r"</(?:div|p|span|ul|li|section)>", segment, maxsplit=1)[0]
+        segment = _element_html(html, m)
         domains = {registrable(_hostname(u)) for u in HREF.findall(segment)}
         domains -= {own, ""}
         domains -= LEGIT_LINK_DOMAINS

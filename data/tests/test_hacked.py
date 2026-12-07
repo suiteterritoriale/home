@@ -177,6 +177,42 @@ def test_cjk_title_on_a_french_page():
     assert kind == DEFACED
 
 
+def test_one_pixel_text_with_spam_words_is_hidden_spam():
+    html = page('<div style="font-size:1px"><h1>Online casino slots</h1></div>')
+    assert run(html)[0] == {"hidden_spam"}
+
+
+def test_hidden_element_ends_with_its_own_closing_tag():
+    # A hidden void element holds nothing: the visible content after it is not its content
+    html = page(
+        '<img style="height:1px" src="/pixel.gif"><p>Tournoi de poker, soirée casino</p>'
+        '<a href="https://other.example/">le club</a>'
+    )
+    assert run(html)[0] == set()
+    # The hidden element can be the link itself
+    html = page('<a style="display:none" href="https://bad-site.xyz/">casino</a>')
+    assert run(html)[0] == {"hidden_spam"}
+    # Nested elements of the same name do not end the hidden one early
+    html = page(
+        '<div style="position:absolute;left:-9999px"><div>Menu</div>'
+        '<a href="https://bad-site.xyz/">casino</a></div>'
+    )
+    assert run(html)[0] == {"hidden_spam"}
+    # Spam after the end of a hidden element is the page's own, not hidden
+    html = page(
+        '<div style="display:none">Menu</div><div><a href="https://bad-site.xyz/">casino</a></div>'
+    )
+    assert run(html)[0] == set()
+
+
+def test_page_without_closing_head_keeps_its_text():
+    html = (
+        '<html lang="fr"><head><title>Mairie</title>'
+        "<body><p>poker casino roulette</p></body></html>"
+    )
+    assert run(html)[0] == {"body_spam"}
+
+
 def test_obfuscated_script_alone_is_ignored():
     html = page(body="<script>eval(atob('ZG9jdW1lbnQ='))</script>")
     found, kind, _ = run(html)
