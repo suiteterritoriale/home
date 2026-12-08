@@ -62,11 +62,15 @@ export default function ServicePage({ slug, adoptionCount, deploymentStats }: Se
 
       {service.offers && <ServiceOffers block={service.offers} />}
 
-      {service.banner && <ServiceBanner block={service.banner} />}
+      {service.banner && service.banner.position !== "beforeProConnect" && (
+        <ServiceBanner block={service.banner} />
+      )}
 
       {service.partners && <ServicePartners block={service.partners} />}
 
       {service.features && <ServiceFeatures block={service.features} />}
+
+      {service.banner?.position === "beforeProConnect" && <ServiceBanner block={service.banner} />}
 
       {/* On every service page but those that opt out: the content lives in the
           component, only the choice to show it belongs to the service. */}

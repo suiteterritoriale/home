@@ -16,7 +16,15 @@ export default function ServiceBanner({ block }: { block: ServiceBannerBlock }) 
   const { illustration } = block;
 
   return (
-    <section style={{ backgroundColor: "var(--background-alt-blue-france)", overflow: "hidden" }}>
+    <section
+      style={{
+        backgroundColor:
+          block.background === "grey"
+            ? "var(--background-alt-grey)"
+            : "var(--background-alt-blue-france)",
+        overflow: "hidden",
+      }}
+    >
       <div
         className={fr.cx("fr-container")}
         style={{ paddingTop: SECTION_PADDING, paddingBottom: SECTION_PADDING }}
@@ -26,17 +34,22 @@ export default function ServiceBanner({ block }: { block: ServiceBannerBlock }) 
             <h2 className={fr.cx("fr-text--lg", "fr-text--bold", "fr-mb-2w")}>{block.title}</h2>
             <p className={fr.cx("fr-text--md", "fr-mb-3w")}>{block.description}</p>
 
-            <Link
-              href={block.link.href}
-              className={fr.cx(
-                "fr-btn",
-                "fr-btn--secondary",
-                "fr-btn--icon-right",
-                "fr-icon-arrow-right-up-line",
-              )}
-            >
-              {block.link.text}
-            </Link>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem" }}>
+              {block.links.map((link) => (
+                <Link
+                  key={link.text}
+                  href={link.href}
+                  className={fr.cx(
+                    "fr-btn",
+                    "fr-btn--secondary",
+                    "fr-btn--icon-right",
+                    "fr-icon-arrow-right-up-line",
+                  )}
+                >
+                  {link.text}
+                </Link>
+              ))}
+            </div>
           </div>
 
           {illustration && (
