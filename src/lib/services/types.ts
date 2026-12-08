@@ -235,8 +235,12 @@ export type ServiceCriteriaBlock = {
 export type ServiceBannerBlock = {
   title: ReactNode;
   description: ReactNode;
-  link: ServiceLink;
+  links: ServiceLink[];
   illustration?: ServiceIllustration;
+  /** Under the steps by default, or right above the ProConnect block. */
+  position?: "afterSteps" | "beforeProConnect";
+  /** Blue France by default. */
+  background?: "blue" | "grey";
 };
 
 /**

@@ -20,6 +20,8 @@ const DEPLOYMENT_MAP_URL = "/cartographie-deploiement?service_ids=2";
 const HELP_CENTRE_URL = "https://aide.suite.anct.gouv.fr/socle/messages";
 const REFERENTIEL_URL = "/conformite/referentiel";
 const CLIENTS_LOURDS_POST_URL = "/actualites/2026-06-10-messages-clients-lourds";
+const APP_STORE_URL = "https://apps.apple.com/fr/app/lst-messages/id6828508948";
+const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=fr.gouv.anct.suite.messages";
 
 const messages: ServicePage = {
   slug: "messages",
@@ -135,6 +137,25 @@ const messages: ServicePage = {
         },
       },
     ],
+  },
+
+  banner: {
+    position: "beforeProConnect",
+    background: "grey",
+    title: <>Travaillez de n&rsquo;importe où avec l&rsquo;application Messages</>,
+    description: (
+      <>Utilisez votre messagerie sur tous vos supports. Disponible sur iOS et Android.</>
+    ),
+    links: [
+      { text: "App Store", href: APP_STORE_URL },
+      { text: "Google Play", href: GOOGLE_PLAY_URL },
+    ],
+    illustration: {
+      src: "/images/messages-banner.webp",
+      alt: "",
+      width: 1672,
+      height: 1064,
+    },
   },
 
   testimonials: {

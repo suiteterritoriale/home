@@ -243,7 +243,7 @@ const domaines: ServicePage = {
         votre démarche.
       </>
     ),
-    link: { text: "Voir la cartographie des partenaires", href: PARTNERS_MAP_URL },
+    links: [{ text: "Voir la cartographie des partenaires", href: PARTNERS_MAP_URL }],
     illustration: {
       src: "/images/services-illlu/domaines-banners.webp",
       alt: "",
