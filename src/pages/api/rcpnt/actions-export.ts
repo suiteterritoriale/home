@@ -5,7 +5,7 @@ import { stringify as csvStringify } from "csv-stringify";
 import { sql } from "drizzle-orm";
 import { NextApiRequest, NextApiResponse } from "next";
 
-// Same columns as the daily DPNT open data file
+// Same columns as the daily DPNT open data file, plus the action's own column if it has one
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
     if (req.method !== "GET") {
@@ -53,6 +53,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             AND oo.is_adherent
             AND ${listedOperator}
         ) AS opsn
+        ${
+          action.exportColumn
+            ? sql`, ${action.exportColumn.sql} AS ${sql.identifier(action.exportColumn.name)}`
+            : sql``
+        }
       FROM st_organizations o
       WHERE ${organizationsInPerimeter(dep, operator, scope)}
         AND ${action.matches}

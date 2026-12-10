@@ -58,6 +58,8 @@ const adherentsLabel = (op: OperatorOption) => {
 const SECTIONS = [
   { title: "Nom de domaine et site internet", prefix: "1.", logo: "/images/rcpnt-site.svg" },
   { title: "Messagerie", prefix: "2.", logo: "/images/rcpnt-messagerie.svg" },
+  // Actions that unlock no RPNT criterion (a hacked website)
+  { title: "Sécurité du site internet", prefix: "", logo: "/images/rcpnt-site.svg" },
 ];
 
 const departmentNames: Record<string, string> = Object.fromEntries(
@@ -207,11 +209,12 @@ const ListTable = ({ action, query }: { action: Action; query: string }) => {
       </p>
       <Table
         fixed
-        className={styles.listTable}
+        className={`${styles.listTable} ${action.column ? styles.listTableWide : ""}`}
         headers={[
           sortHeader("name", "Collectivité"),
           "Département",
           sortHeader("population", "Population"),
+          ...(action.column ? [action.column.label] : []),
         ]}
         data={result.rows.map((row) => [
           <Link key={row.siret} href={`/bienvenue/${row.siret}`} target="_blank">
@@ -219,6 +222,9 @@ const ListTable = ({ action, query }: { action: Action; query: string }) => {
           </Link>,
           row.department ?? "",
           row.population?.toLocaleString("fr-FR") ?? "",
+          ...(action.column
+            ? [(row.extra && action.column.values[row.extra]) || row.extra || ""]
+            : []),
         ])}
       />
       {pageCount > 1 && (
@@ -456,7 +462,9 @@ const ConformiteActions: NextPage = () => {
   const sections = SECTIONS.map((section) => ({
     section,
     actions: (data?.actions ?? [])
-      .filter((action) => action.criteria[0].startsWith(section.prefix))
+      .filter((action) =>
+        section.prefix ? action.criteria[0]?.startsWith(section.prefix) : !action.criteria.length,
+      )
       .map((action) => ({ action, count: data ? concernedCount(data, action) : 0 }))
       .filter(({ count }) => count > 0)
       .sort((a, b) => b.count - a.count)

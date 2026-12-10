@@ -4,6 +4,7 @@ import dns.exception
 import dns.resolver
 import pytest
 
+from ..tasks import check_dns as check_dns_module
 from ..tasks.check_dns import check_dns
 from ..tasks.conformance import Issues
 
@@ -206,3 +207,23 @@ def test_valid_domain_all_records(mock_resolver):
 
     issues, _ = check_dns(domain)
     assert len(issues) == 0
+
+
+def test_mail_provider_metadata(mock_resolver):
+    """MX provider is detected from the MX host, the gateway backend from the SPF"""
+    domain = "mairie-test.fr"
+    mx = MagicMock()
+    mx.preference = 10
+    mx.exchange.to_text.return_value = "mx-mibc-fr-08.mailinblack.com."
+    mock_resolver.side_effect.add_response(domain, "MX", MockAnswer([mx]))
+    mock_resolver.side_effect.add_response(
+        domain,
+        "TXT",
+        MockAnswer([MockRecord("v=spf1 include:spf.protection.outlook.com -all")]),
+    )
+
+    with patch.object(check_dns_module, "geoip_countries_by_hostname", return_value=(None, None)):
+        _, metadata = check_dns(domain)
+    assert metadata["mx_gateway"] == "mailinblack"
+    assert metadata["mx_backend"] == "outlook"
+    assert "mx_provider" not in metadata

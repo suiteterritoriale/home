@@ -410,3 +410,96 @@ def test_local_ssl(
 
     issues = check_website("https://localhost:8443/", force_http_url="http://localhost:8080/404")
     assert issues.keys() == {Issues.WEBSITE_HTTP_REDIRECT}
+
+
+class FakePage:
+    status_code = 200
+    history = []
+
+    def __init__(self, url, headers, text):
+        self.url = url
+        self.headers = requests.structures.CaseInsensitiveDict(headers)
+        self.content = text.encode("utf-8")
+        # What requests does for a text/* page without charset
+        self.text = self.content.decode("iso-8859-1") if "charset" not in str(headers) else text
+
+
+@pytest.mark.parametrize(
+    "headers,text,expected",
+    [
+        (
+            {"Content-Type": "text/html"},
+            '<meta name="generator" content="WordPress 6.8">',
+            "wordpress",
+        ),
+        ({"Content-Type": "text/html"}, "<html>Hello</html>", None),
+        # Not HTML: the body is not looked at
+        (
+            {"Content-Type": "application/pdf"},
+            '<meta name="generator" content="WordPress 6.8">',
+            None,
+        ),
+    ],
+)
+def test_website_provider_metadata(monkeypatch, headers, text, expected):
+    monkeypatch.setattr(
+        requests,
+        "get",
+        lambda url, **kw: FakePage(url.replace("http://", "https://"), headers, text),
+    )
+    metadata = {}
+    issues = check_website("https://mairie-test.fr/", metadata=metadata)
+    assert len(issues) == 0
+    assert metadata.get("provider") == expected
+
+
+@pytest.mark.parametrize(
+    "html,expected",
+    [
+        (
+            '<html lang="fr"><body><div style="position:absolute;left:-9999px">'
+            '<a href="https://bad-site.xyz/">online casino slots</a></div></body></html>',
+            Issues.WEBSITE_INJECTED,
+        ),
+        (
+            '<html lang="fr"><body><p>poker casino roulette</p></body></html>',
+            Issues.WEBSITE_INJECTED_LIKELY,
+        ),
+        (
+            '<html lang="fr"><head><title>Slot Gacor Online Casino</title></head></html>',
+            Issues.WEBSITE_DEFACED,
+        ),
+        # UTF-8 title on a page without declared charset
+        (
+            '<html lang="fr"><head><title>VeboTV Trực Tiếp Bóng Đá</title></head></html>',
+            Issues.WEBSITE_DEFACED,
+        ),
+        ('<html lang="fr"><body><p>Mairie, horaires, pharmacie de garde</p></body></html>', None),
+    ],
+)
+def test_website_hacked_issues(monkeypatch, html, expected):
+    monkeypatch.setattr(
+        requests,
+        "get",
+        lambda url, **kw: FakePage(
+            url.replace("http://", "https://"), {"Content-Type": "text/html"}, html
+        ),
+    )
+    issues = check_website("https://mairie-test.fr/")
+    compromise = (Issues.WEBSITE_DEFACED, Issues.WEBSITE_INJECTED, Issues.WEBSITE_INJECTED_LIKELY)
+    found = {i for i in issues if i in compromise}
+    assert found == ({expected} if expected else set())
+
+
+def test_website_provider_version_metadata(monkeypatch):
+    html = '<html><head><meta name="generator" content="WordPress 6.8.1"></head></html>'
+    monkeypatch.setattr(
+        requests,
+        "get",
+        lambda url, **kw: FakePage(
+            url.replace("http://", "https://"), {"Content-Type": "text/html"}, html
+        ),
+    )
+    metadata = {}
+    check_website("https://mairie-test.fr/", metadata=metadata)
+    assert metadata == {"provider": "wordpress", "provider_version": "6.8.1"}

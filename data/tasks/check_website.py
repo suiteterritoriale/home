@@ -9,9 +9,11 @@ from sentry_sdk.crons import monitor
 
 from broker import register_task
 
+from . import hacked
 from .conformance import Issues, data_checks_doable, to_punycode, validate_conformance
 from .db import find_org_by_siret, list_all_orgs, upsert_issues
 from .defs import WEBSITE_REDIRECT_DOMAINS_ALLOWED, WEBSITE_REDIRECT_MAX_HOPS
+from .detect import detect_version, detect_website
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -35,9 +37,10 @@ def run(siret):
         if "website" not in data_checks_doable(conformance_issues):
             return
 
-        issues = check_website(org["website_url"])
+        metadata = {}
+        issues = check_website(org["website_url"], metadata=metadata)
         if issues is not None:
-            upsert_issues(siret, "website", issues, {})
+            upsert_issues(siret, "website", issues, metadata)
 
 
 @register_task(name="check_website.queue_all")
@@ -57,12 +60,16 @@ def queue_all():
         run.send(org["siret"])
 
 
-def check_website(url, force_http_url=None):
+def check_website(url, force_http_url=None, metadata=None):
     """
     Check website reachability and HTTPS redirect behavior
-    Returns a dict of Issues with explanations
+    Returns a dict of Issues with explanations. If a `metadata` dict is given, it is
+    filled with the detected `provider` (see detect_website). Signs of compromise
+    on the page are reported as WEBSITE_DEFACED, WEBSITE_INJECTED or WEBSITE_INJECTED_LIKELY.
     """
     issues = {}
+    if metadata is None:
+        metadata = {}
 
     parsed = urlparse(url)
     domain = parsed.netloc
@@ -94,8 +101,8 @@ def check_website(url, force_http_url=None):
         "verify": True,
     }
 
-    final_domain_http = check_http(url, urls_to_test, issues, request_kwargs)
-    final_domain_https = check_https(url, urls_to_test, issues, request_kwargs)
+    final_domain_http = check_http(url, urls_to_test, issues, request_kwargs, metadata)
+    final_domain_https = check_https(url, urls_to_test, issues, request_kwargs, metadata)
     check_non_www(
         final_domain_https or final_domain_http or normalize_domain(base_domain),
         url,
@@ -144,13 +151,59 @@ def is_trusted_redirect_chain(response, expected_domain):
     return True
 
 
-def check_http(base_url, urls_to_test, issues, request_kwargs):
+def page_html(response):
+    """The body of an HTML response as text, "" for anything else. Without a declared
+    charset requests assumes ISO-8859-1, which garbles the UTF-8 titles that the spam
+    vocabulary must match, so UTF-8 is tried first."""
+    content_type = response.headers.get("content-type", "").lower()
+    if "html" not in content_type:
+        return ""
+    if "charset" not in content_type:
+        try:
+            return response.content.decode("utf-8")
+        except UnicodeDecodeError:
+            pass
+    return response.text
+
+
+COMPROMISE_ISSUES = {
+    ("defaced", "high"): Issues.WEBSITE_DEFACED,
+    ("injected", "high"): Issues.WEBSITE_INJECTED,
+    ("injected", "likely"): Issues.WEBSITE_INJECTED_LIKELY,
+}
+
+
+def inspect_page(response, host, issues, metadata):
+    """Detect the provider and signs of compromise on a successful response. The result
+    replaces the one of any earlier response (the HTTP and HTTPS versions of the site)."""
+    html = page_html(response)
+
+    provider = detect_website(response.headers, html, urlparse(response.url).hostname)
+    version = detect_version(provider, response.headers, html) if provider else None
+    for key, value in (("provider", provider), ("provider_version", version)):
+        if value:
+            metadata[key] = value
+        else:
+            metadata.pop(key, None)
+
+    for issue in COMPROMISE_ISSUES.values():
+        issues.pop(issue, None)
+    signals, evidence = hacked.analyse(host, html, response.url)
+    compromise = hacked.classify(signals)
+    if compromise:
+        issues[COMPROMISE_ISSUES[compromise]] = hacked.explain(signals, evidence)
+
+
+def check_http(base_url, urls_to_test, issues, request_kwargs, metadata):
     """
     Check HTTP URL
     """
 
     try:
         http_response = requests.get(urls_to_test["http"], **{**request_kwargs, "verify": False})
+
+        if http_response.status_code == 200:
+            inspect_page(http_response, urlparse(base_url).hostname, issues, metadata)
 
         if http_response.status_code != 200:
             if base_url.startswith("https://"):
@@ -185,7 +238,7 @@ def check_http(base_url, urls_to_test, issues, request_kwargs):
             issues[Issues.WEBSITE_DOWN] = f"HTTP error: {str(e)}"
 
 
-def check_https(base_url, urls_to_test, issues, request_kwargs):
+def check_https(base_url, urls_to_test, issues, request_kwargs, metadata):
     """
     Check HTTPS URL
     """
@@ -195,6 +248,7 @@ def check_https(base_url, urls_to_test, issues, request_kwargs):
         if https_response.status_code != 200:
             issues[Issues.WEBSITE_DOWN] = f"HTTPS returned status {https_response.status_code}"
         else:
+            inspect_page(https_response, urlparse(base_url).hostname, issues, metadata)
             # Check if final domain matches original
             expected_domain = normalize_domain(urlparse(urls_to_test["https"]).netloc)
             final_domain = normalize_domain(urlparse(https_response.url).netloc)
@@ -274,7 +328,8 @@ if __name__ == "__main__":
     # website. Prints check_website()'s return value; no DB write.
     arg = sys.argv[1]
     if "." in arg:
-        print(check_website(arg))  # noqa: T201
+        metadata = {}
+        print(check_website(arg, metadata=metadata), metadata)  # noqa: T201
     else:
         org = find_org_by_siret(arg)
         url = (org or {}).get("website_url")

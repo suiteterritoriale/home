@@ -132,7 +132,7 @@ export const ReferentielConformite: ReferentielSection[] = [
             <p>
               Seules les extensions géographiques administrées par un organisme français sont jugées
               conformes pour une administration publique locale. Elles permettent d&rsquo;instaurer
-              une marque de confiance et de bénéficier de recours en cas de typosquatting.
+              une marque de confiance et de bénéficier de recours en cas de typosquattage.
             </p>
             <p>Ces extensions sont, pour chaque niveau :</p>
             <ul>

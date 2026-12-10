@@ -10,9 +10,13 @@ export type RpntAction = {
   id: string;
   title: string;
   description: string;
+  // RPNT criteria the action unlocks; empty for an action unrelated to a criterion
   criteria: string[];
   helpUrl?: string;
   matches: SQL;
+  // Column added to the CSV export and to the list of the action, on top of the usual ones.
+  // The SQL yields one of the keys of `values`, whose French labels the list displays.
+  exportColumn?: { name: string; label: string; values: Record<string, string>; sql: SQL };
 };
 
 export const ESSENTIAL_REFS = ReferentielConformite.flatMap((section) => section.items)
@@ -86,6 +90,9 @@ const emailDomainBad = has(
 
 const emailDomainOwn = sql`(o.email_domain IS NOT NULL AND NOT ${emailDomainBad})`;
 
+const COMPROMISED_HELP_URL =
+  "https://www.cybermalveillance.gouv.fr/medias/2020/01/230417_FicheReflexe_Defiguration.pdf";
+
 const PARKING_HELP_URL =
   "https://aide.suite.anct.gouv.fr/socle/domaines/afficher-une-page-sur-son-domaine-sans-avoir-de-site-internet";
 const DOMAINES_URL = "/services/domaines";
@@ -100,6 +107,29 @@ export const RPNT_ACTIONS: RpntAction[] = [
     criteria: ["1.1"],
     helpUrl: PARKING_HELP_URL,
     matches: sql`(${siteAbsent} AND ${emailDomainOwn})`,
+  },
+  {
+    id: "remplacer-page-attente",
+    title: "Remplacer la page d'attente de l'hébergeur par la page de présence minimale",
+    description:
+      "Le domaine déclaré n'affiche qu'une page d'attente de son hébergeur ou de son registraire (page « en construction », site suspendu, domaine à vendre, page par défaut du serveur). Elle doit être remplacée par la page de présence minimale (aussi appelée « page parking »), ou par un vrai site internet.",
+    criteria: ["1.1"],
+    helpUrl: PARKING_HELP_URL,
+    matches: sql`(COALESCE(o.website_metadata->>'provider', '') LIKE 'parking-%'
+      AND o.website_metadata->>'provider' <> 'parking-anct')`,
+    exportColumn: {
+      name: "page_attente",
+      label: "Page d'attente",
+      values: {
+        "parking-ovh": "OVH : site en construction",
+        "parking-gandi": "Gandi : domaine enregistré",
+        "parking-lws": "LWS : site bientôt disponible",
+        "parking-registrar": "Domaine à vendre ou aux enchères",
+        "parking-suspended": "Site suspendu",
+        "parking-default": "Page par défaut du serveur",
+      },
+      sql: sql`o.website_metadata->>'provider'`,
+    },
   },
   {
     id: "acheter-domaine",
@@ -134,6 +164,29 @@ export const RPNT_ACTIONS: RpntAction[] = [
       "Le site internet est injoignable (erreur, délai dépassé ou page blanche). Il doit être réparé ou remis en service. Si ce n'est pas possible, une page de présence minimale doit être affichée sur le domaine en attendant la résolution.",
     criteria: ["1.3"],
     matches: has("WEBSITE_DOWN"),
+  },
+  {
+    id: "site-compromis",
+    title: "Nettoyer et sécuriser un site internet compromis",
+    description:
+      "Le site internet de la collectivité a été piraté : page remplacée ou détournée vers un site frauduleux, ou contenus indésirables (casino, pharmacie en ligne...) et scripts malveillants ajoutés à l'insu de la collectivité. Le site doit être restauré et sécurisé, puis ses accès et ses mises à jour revus. La détection est automatique : le fichier CSV précise le type de compromission et son niveau de certitude.",
+    criteria: [],
+    helpUrl: COMPROMISED_HELP_URL,
+    matches: has("WEBSITE_DEFACED", "WEBSITE_INJECTED", "WEBSITE_INJECTED_LIKELY"),
+    exportColumn: {
+      name: "compromission",
+      label: "Compromission",
+      values: {
+        defiguration: "Défiguration",
+        injection: "Injection de contenu",
+        injection_probable: "Injection probable",
+      },
+      sql: sql`CASE
+        WHEN COALESCE(o.issues, '{}') && ARRAY['WEBSITE_DEFACED']::text[] THEN 'defiguration'
+        WHEN COALESCE(o.issues, '{}') && ARRAY['WEBSITE_INJECTED']::text[] THEN 'injection'
+        WHEN COALESCE(o.issues, '{}') && ARRAY['WEBSITE_INJECTED_LIKELY']::text[] THEN 'injection_probable'
+      END`,
+    },
   },
   {
     id: "https",

@@ -12,6 +12,8 @@ export type ActionsListRow = {
   name: string;
   population: number | null;
   department: string | null;
+  // Value of the extra column of the action, if it has one
+  extra?: string | null;
 };
 
 export type ActionsListResponse = {
@@ -63,6 +65,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         o.name,
         o.population,
         o.insee_dep AS department,
+        ${action.exportColumn ? sql`${action.exportColumn.sql} AS extra,` : sql``}
         COUNT(*) OVER()::int AS total
       FROM st_organizations o
       WHERE ${organizationsInPerimeter(dep, operator, scope)}
