@@ -105,7 +105,7 @@ services:
       context: .
       target: runtime-prod
     ports:
-      - "8950:8950"
+      - "8950:3000"
     env_file:
       - .env.defaults
       - .env.local

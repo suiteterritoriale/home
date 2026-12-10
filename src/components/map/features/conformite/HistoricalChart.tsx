@@ -2,6 +2,8 @@
 
 import { fr } from "@codegouvfr/react-dsfr";
 import * as d3 from "d3";
+// Adds selection.transition(). Without this import the production build drops it.
+import "d3-transition";
 import { useEffect, useMemo, useRef, useState } from "react";
 import styles from "./HistoricalChart.module.css";
 import { HistoryData } from "./types";
