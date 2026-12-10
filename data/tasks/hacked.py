@@ -28,7 +28,9 @@ _tld_extract("example.com")
 
 MAX_HTML_CHARS = 300_000
 
-TAG_WITH_STYLE = re.compile(r"""<(\w+)\b[^>]*?style=["']([^"']*)["'][^>]*>""", re.I)
+# Attribute runs exclude "<" so that a start tag never spans the next one: unclosed tags
+# repeated in a page would otherwise make every match rescan the rest of it.
+TAG_WITH_STYLE = re.compile(r"""<(\w+)\b[^<>]*?style=["']([^"'<>]*)["'][^<>]*>""", re.I)
 HIDDEN_STYLE = re.compile(
     r"(?:left|top|right|bottom):-\d{3,}|text-indent:-\d{3,}|display:none|visibility:hidden"
     r"|font-size:(?:0(?:px)?(?:;|$)|1px)|height:[0-2](?:\.\d+)?px|opacity:0(?:;|$)|clip:rect\(0"
@@ -36,11 +38,12 @@ HIDDEN_STYLE = re.compile(
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}  # fmt: skip
 # How far a hidden element is followed to find its end
 MAX_ELEMENT_CHARS = 1500
+MAX_HIDDEN_ELEMENTS = 2000  # examined per page: bounds the work on a page made of hidden tags
 OFFSCREEN = re.compile(r"(?:left|top|right|bottom|text-indent):-\d{3,}(?:px)?(?![\d%.]|em|vw)")
 # Text shrunk to nothing: no legitimate reason to put spam words there
 TINY = re.compile(r"height:[0-2](?:\.\d+)?px|font-size:[01]px|font-size:0(?:;|$)")
 HREF = re.compile(r"""href=["'](https?://[^"'#]+)""", re.I)
-SCRIPT_SRC = re.compile(r"""<script[^>]+src=["']([^"']+)""", re.I)
+SCRIPT_SRC = re.compile(r"""<script[^<>]+src=["']([^"'<>]+)""", re.I)
 SPAM = re.compile(
     r"casino|slots?\b|gacor|gambl|betting|\bbet\b|1xbet|baccarat|poker|roulette|viagra|cialis|"
     r"pharma(?:cy)?\b|replica|watches|\bvape|steroid|jackpot|togel|mahjong|escort|\bxxx|"
@@ -196,14 +199,18 @@ def _parse(html):
 def _element_html(html, start_tag):
     """The HTML of the element opened by the regex match `start_tag`: up to its matching closing
     tag (nested elements of the same name included), just the tag for a void element, and at
-    most MAX_ELEMENT_CHARS for an element that is never closed."""
+    most MAX_ELEMENT_CHARS for an element that is never closed. HTML rules: a trailing slash
+    does not close a non-void element, comments and script/style contents are skipped."""
     tag = start_tag.group(1).lower()
-    if tag in VOID_TAGS or start_tag.group(0).endswith("/>"):
+    if tag in VOID_TAGS:
         return start_tag.group(0)
     limit = min(len(html), start_tag.end() + MAX_ELEMENT_CHARS)
     depth = 1
-    for m in re.finditer(rf"<(/?){tag}\b[^>]*>", html[start_tag.end() : limit], re.I):
-        depth += -1 if m.group(1) else 1
+    tokens = rf"<!--.*?-->|<(script|style)\b.*?</\1\s*>|<(/?){tag}\b[^>]*>"
+    for m in re.finditer(tokens, html[start_tag.end() : limit], re.I | re.S):
+        if m.group(2) is None:
+            continue
+        depth += -1 if m.group(2) else 1
         if depth == 0:
             return html[start_tag.start() : start_tag.end() + m.end()]
     return html[start_tag.start() : limit]
@@ -213,6 +220,7 @@ def hidden_spam(html, own):
     """(number of hidden spam elements, external domains linked from them)."""
 
     count = 0
+    examined = 0
     external = {}
     for m in TAG_WITH_STYLE.finditer(html):
         if m.group(1).lower() in ("input", "button", "select", "textarea", "label", "form", "svg"):
@@ -220,6 +228,9 @@ def hidden_spam(html, own):
         style = m.group(2).lower().replace(" ", "")
         if not HIDDEN_STYLE.search(style):
             continue
+        examined += 1
+        if examined > MAX_HIDDEN_ELEMENTS:
+            break
         segment = _element_html(html, m)
         domains = {registrable(_hostname(u)) for u in HREF.findall(segment)}
         domains -= {own, ""}

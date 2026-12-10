@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from ..tasks.hacked import analyse, classify, score
@@ -205,6 +207,27 @@ def test_hidden_element_ends_with_its_own_closing_tag():
     assert run(html)[0] == set()
 
 
+def test_hidden_element_boundary_follows_html_rules():
+    # A closing tag inside a comment or a script does not end the hidden element
+    for raw in (
+        "<!-- </div> -->",
+        "<script>var s='</div>'</script>",
+        "<style>/* </div> */</style>",
+    ):
+        html = page(
+            f'<div style="display:none">{raw}<a href="https://bad-site.xyz/">casino</a></div>'
+        )
+        assert run(html)[0] == {"hidden_spam"}, raw
+        # Content after the hidden element is not part of it
+        html = page(
+            f'<div style="display:none">{raw}Menu</div><p><a href="https://bad-site.xyz/">casino</a></p>'
+        )
+        assert run(html)[0] == set(), raw
+    # A trailing slash does not close a non-void element
+    html = page('<div style="display:none" /><a href="https://bad-site.xyz/">casino</a></div>')
+    assert run(html)[0] == {"hidden_spam"}
+
+
 def test_page_without_closing_head_keeps_its_text():
     html = (
         '<html lang="fr"><head><title>Mairie</title>'
@@ -235,3 +258,14 @@ def test_injected_signals_add_up():
     )
     assert score(signals) == 3
     assert classify(signals) == INJECTED
+
+
+@pytest.mark.parametrize(
+    "unit",
+    ["<a ", "<a style='", "<script ", '<script src="', "<!--", '<div style="display:none">'],
+)
+def test_hostile_markup_is_analysed_in_linear_time(unit):
+    # Repeated unclosed constructs must not make the regexes rescan the page at each repeat
+    start = time.monotonic()
+    analyse(HOST, unit * (150_000 // len(unit)), FINAL)
+    assert time.monotonic() - start < 2

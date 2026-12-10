@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from ..tasks.detect import detect_mail, detect_version, detect_website
@@ -214,6 +216,8 @@ def test_detect_website(headers, html, expected):
             '<script>var f={"u":"https:\\/\\/mairie-test.fr\\/wp-includes\\/js\\/a.js"}</script>',
             "wordpress",
         ),
+        # Plain paths in scripts are not CMS markers
+        ('<script>var f="/assets/js/a.js"</script>', None),
         # Malformed URLs must not break the detection
         (
             '<a href="//[contact-form-7 id=4f852f2 title=x]/">a</a>'
@@ -320,3 +324,9 @@ JQUERY = '<script src="/wp-includes/js/jquery/jquery.min.js?ver=3.7.1"></script>
 )
 def test_detect_version(provider, headers, html, expected):
     assert detect_version(provider, headers, html) == expected
+
+
+def test_script_with_many_slashes_is_scanned_in_linear_time():
+    start = time.monotonic()
+    assert detect_website({}, "<script>var f='" + "/a" * 100_000 + "'</script>", "x.fr") is None
+    assert time.monotonic() - start < 2

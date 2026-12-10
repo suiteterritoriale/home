@@ -94,15 +94,21 @@ def _parse(html):
     return page
 
 
-# URLs written in inline scripts: absolute ones, and relative ones pointing into a CMS folder
-_SCRIPT_URL = re.compile(
-    r"""(?:(?:https?:)?//[^\s"'\\<>()]+|/[^\s"'\\<>()]*wp-(?:content|includes)/[^\s"'\\<>()]*)"""
-)
+# URL candidates in inline scripts: absolute ones, and paths
+_SCRIPT_URL = re.compile(r"""(?:https?:)?//[^\s"'\\<>()]+|/[^\s"'\\<>()]*""")
 
 
 def _script_urls(scripts):
-    """URLs found in inline scripts, with JSON-escaped slashes ("https:\\/\\/a.fr\\/x") undone."""
-    return [url for script in scripts for url in _SCRIPT_URL.findall(script.replace("\\/", "/"))]
+    """URLs found in inline scripts, with JSON-escaped slashes ("https:\\/\\/a.fr\\/x") undone.
+    Paths are kept only when they point into a CMS folder."""
+    return [
+        url
+        for script in scripts
+        for url in _SCRIPT_URL.findall(script.replace("\\/", "/"))
+        if not url.startswith("/")
+        or url.startswith("//")
+        or re.search(r"wp-(content|includes)/", url)
+    ]
 
 
 def _any(pattern, values):
