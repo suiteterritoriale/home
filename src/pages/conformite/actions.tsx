@@ -54,12 +54,11 @@ const adherentsLabel = (op: OperatorOption) => {
   return `Adhérentes ${prefix}${name.replace(/^(le|les) /, "")}`;
 };
 
-// An action belongs to the section of its first criterion
+// An action belongs to the section of its first criterion. Actions without a criterion
+// (a hacked website) go to the first section.
 const SECTIONS = [
   { title: "Nom de domaine et site internet", prefix: "1.", logo: "/images/rcpnt-site.svg" },
   { title: "Messagerie", prefix: "2.", logo: "/images/rcpnt-messagerie.svg" },
-  // Actions that unlock no RPNT criterion (a hacked website)
-  { title: "Sécurité du site internet", prefix: "", logo: "/images/rcpnt-site.svg" },
 ];
 
 const departmentNames: Record<string, string> = Object.fromEntries(
@@ -462,9 +461,7 @@ const ConformiteActions: NextPage = () => {
   const sections = SECTIONS.map((section) => ({
     section,
     actions: (data?.actions ?? [])
-      .filter((action) =>
-        section.prefix ? action.criteria[0]?.startsWith(section.prefix) : !action.criteria.length,
-      )
+      .filter((action) => (action.criteria[0] ?? SECTIONS[0].prefix).startsWith(section.prefix))
       .map((action) => ({ action, count: data ? concernedCount(data, action) : 0 }))
       .filter(({ count }) => count > 0)
       .sort((a, b) => b.count - a.count)

@@ -240,6 +240,29 @@ export default function CommuneInfo({
             </MessageLine>
           )}
 
+          {issues.includes("WEBSITE_DEFACED") && (
+            <MessageLine severity="warning">
+              Le site internet de la collectivité semble avoir été piraté&nbsp;: sa page a été
+              remplacée ou détournée vers un autre site.
+            </MessageLine>
+          )}
+
+          {issues.includes("WEBSITE_INJECTED") && (
+            <MessageLine severity="warning">
+              Le site internet de la collectivité semble avoir été piraté&nbsp;: des contenus
+              indésirables ou des scripts malveillants y ont été ajoutés. Ils peuvent être
+              invisibles pour les visiteurs (texte caché dans la page).
+            </MessageLine>
+          )}
+
+          {issues.includes("WEBSITE_INJECTED_LIKELY") && (
+            <MessageLine severity="warning">
+              Le site internet de la collectivité pourrait avoir été piraté&nbsp;: des contenus
+              suspects y ont été détectés. Ils peuvent être invisibles pour les visiteurs (texte
+              caché dans la page).
+            </MessageLine>
+          )}
+
           {rcpnt.includes("1.3") && issues.includes("WEBSITE_HTTP_REDIRECT") && (
             <MessageLine severity="error" rcpnt="1.4">
               L&rsquo;adresse en HTTP{" "}

@@ -169,7 +169,7 @@ export const RPNT_ACTIONS: RpntAction[] = [
     id: "site-compromis",
     title: "Nettoyer et sécuriser un site internet compromis",
     description:
-      "Le site internet de la collectivité a été piraté : page remplacée ou détournée vers un site frauduleux, ou contenus indésirables (casino, pharmacie en ligne...) et scripts malveillants ajoutés à l'insu de la collectivité. Le site doit être restauré et sécurisé, puis ses accès et ses mises à jour revus. La détection est automatique : le fichier CSV précise le type de compromission et son niveau de certitude.",
+      "Le site internet de la collectivité a été piraté : page remplacée ou détournée vers un site frauduleux, ou contenus indésirables (casino, pharmacie en ligne...) et scripts malveillants ajoutés à l'insu de la collectivité. Le site doit être restauré et sécurisé, puis ses accès et ses mises à jour revus.",
     criteria: [],
     helpUrl: COMPROMISED_HELP_URL,
     matches: has("WEBSITE_DEFACED", "WEBSITE_INJECTED", "WEBSITE_INJECTED_LIKELY"),
