@@ -1,0 +1,103 @@
+import { formatWebinaireSlot, parseIcsEvents, selectUpcomingWebinaires } from "@/lib/webinaires";
+import { expect, test } from "vitest";
+
+const ICS = [
+  "BEGIN:VCALENDAR",
+  "VERSION:2.0",
+  "BEGIN:VTIMEZONE",
+  "TZID:Europe/Paris",
+  "BEGIN:DAYLIGHT",
+  "TZOFFSETFROM:+0100",
+  "TZOFFSETTO:+0200",
+  "TZNAME:CEST",
+  "DTSTART:19700329T020000",
+  "RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3",
+  "END:DAYLIGHT",
+  "BEGIN:STANDARD",
+  "TZOFFSETFROM:+0200",
+  "TZOFFSETTO:+0100",
+  "TZNAME:CET",
+  "DTSTART:19701025T030000",
+  "RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10",
+  "END:STANDARD",
+  "END:VTIMEZONE",
+  "BEGIN:VEVENT",
+  "UID:past",
+  "DTSTART;VALUE=DATE-TIME;TZID=Europe/Paris:20261013T150000",
+  "DTEND;VALUE=DATE-TIME;TZID=Europe/Paris:20261013T160000",
+  "SUMMARY:Webinaire d'embarquement",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:future-1",
+  "DTSTART;VALUE=DATE-TIME;TZID=Europe/Paris:20270105T100000",
+  "DTEND;VALUE=DATE-TIME;TZID=Europe/Paris:20270105T110000",
+  "SUMMARY:Webinaire embarquement La Suite territoriale",
+  "SEQUENCE:2",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:future-1",
+  "DTSTART;VALUE=DATE-TIME;TZID=Europe/Paris:20270105T100000",
+  "DTEND;VALUE=DATE-TIME;TZID=Europe/Paris:20270105T110000",
+  "SUMMARY:Webinaire embarquement La Suite territoriale",
+  "SEQUENCE:1",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:future-1-copy",
+  "DTSTART;VALUE=DATE-TIME;TZID=Europe/Paris:20270105T100000",
+  "DTEND;VALUE=DATE-TIME;TZID=Europe/Paris:20270105T110000",
+  "SUMMARY:Webinaire embarquement La Suite territoriale",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:future-2",
+  "DTSTART;VALUE=DATE-TIME;TZID=Europe/Paris:20270202T103000",
+  "DTEND;VALUE=DATE-TIME;TZID=Europe/Paris:20270202T113000",
+  "SUMMARY:Webinaire embarquement La Suite territoriale",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:future-utc",
+  "DTSTART:20270302T090000Z",
+  "DTEND:20270302T100000Z",
+  "SUMMARY:Webinaire embarquement La Suite territoriale",
+  "END:VEVENT",
+  "END:VCALENDAR",
+].join("\r\n");
+
+test("parses, dedupes and sorts upcoming webinaires", () => {
+  const now = new Date("2026-12-14T00:00:00Z");
+  const upcoming = selectUpcomingWebinaires(parseIcsEvents(ICS), now, 4);
+
+  expect(upcoming.map((webinaire) => webinaire.title)).toEqual([
+    "Webinaire embarquement La Suite territoriale",
+    "Webinaire embarquement La Suite territoriale",
+    "Webinaire embarquement La Suite territoriale",
+  ]);
+
+  expect(upcoming.map(formatWebinaireSlot)).toEqual([
+    { value: "05/01/2027 à 10h", label: "05/01/2027 à 10h" },
+    { value: "02/02/2027 à 10h30", label: "02/02/2027 à 10h30" },
+    { value: "02/03/2027 à 10h", label: "02/03/2027 à 10h" },
+  ]);
+});
+
+test("respects the limit", () => {
+  const now = new Date("2026-12-14T00:00:00Z");
+  expect(selectUpcomingWebinaires(parseIcsEvents(ICS), now, 2)).toHaveLength(2);
+});
+
+test("unfolds continuation lines", () => {
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "BEGIN:VEVENT",
+    "UID:folded",
+    "DTSTART;VALUE=DATE-TIME;TZID=Europe/Paris:20270105T100000",
+    "SUMMARY:Webinaire « Domaines » : dotez votre commune d’un nom de domain",
+    " e conforme",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+
+  const [webinaire] = parseIcsEvents(ics);
+  expect(webinaire.title).toBe(
+    "Webinaire « Domaines » : dotez votre commune d’un nom de domaine conforme",
+  );
+});

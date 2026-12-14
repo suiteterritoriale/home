@@ -1,12 +1,15 @@
 import CustomAlert from "@/components/CustomAlert";
 import { findAllServices, findOrganizationsWithOperators } from "@/lib/db";
 import type { Commune, Service } from "@/lib/schema";
+import type { WebinaireSlot } from "@/lib/webinaires";
+import { getUpcomingWebinaireSlots } from "@/lib/webinaires/server";
 import { fr } from "@codegouvfr/react-dsfr";
 import { Alert } from "@codegouvfr/react-dsfr/Alert";
 import { Breadcrumb } from "@codegouvfr/react-dsfr/Breadcrumb";
 import { Button } from "@codegouvfr/react-dsfr/Button";
 import { Checkbox } from "@codegouvfr/react-dsfr/Checkbox";
 import { Input } from "@codegouvfr/react-dsfr/Input";
+import { RadioButtons } from "@codegouvfr/react-dsfr/RadioButtons";
 import { GetServerSideProps } from "next";
 import { NextSeo } from "next-seo";
 import Link from "next/link";
@@ -16,10 +19,16 @@ interface PageProps {
   commune: Commune;
   operatorId: string | null;
   selectedServices: Service[];
+  webinaires: WebinaireSlot[];
 }
 
 export default function ContactForm(props: PageProps) {
-  const { commune, operatorId, selectedServices } = props;
+  const { commune, operatorId, selectedServices, webinaires = [] } = props;
+
+  const perimetreOperators = (commune.operators || []).filter((op) => op.isPerimetre);
+  // Without an OPSN, the ANCT accompanies the collectivité: offer a webinaire
+  // slot instead of a structure de mutualisation to contact.
+  const showRendezVous = perimetreOperators.length === 0;
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<{
@@ -351,31 +360,30 @@ export default function ContactForm(props: PageProps) {
               </div>
             </div>
 
-            <div className="form-section">
-              <label className="form-section-title">
-                <div>
-                  <img src="/icons/services.svg" alt="Votre demande" width={13} />
-                </div>
-                <h6 className={fr.cx("fr-mb-0")}>Votre demande</h6>
-              </label>
-              <div className="form-section-content">
-                {(commune.operators || []).filter((op) => op.isPerimetre).length > 0 && (
-                  <div className={fr.cx("fr-mb-3w")}>
-                    <p className={fr.cx("fr-text--lg", "fr-text--bold", "fr-mb-1w")}>
-                      Structure de mutualisation
-                    </p>
-                    <p
-                      className={fr.cx("fr-text--xs", "fr-mb-2w")}
-                      style={{ color: "var(--light-text-mention-grey, #666)" }}
-                    >
-                      Si vous la sélectionnez, la structure vous contactera pour préciser les
-                      modalités d'adhésion.
-                    </p>
-                    <Checkbox
-                      small
-                      options={(commune.operators || [])
-                        .filter((op) => op.isPerimetre)
-                        .map((op) => ({
+            {!showRendezVous && (
+              <div className="form-section">
+                <label className="form-section-title">
+                  <div>
+                    <img src="/icons/services.svg" alt="Votre demande" width={13} />
+                  </div>
+                  <h6 className={fr.cx("fr-mb-0")}>Votre demande</h6>
+                </label>
+                <div className="form-section-content">
+                  {perimetreOperators.length > 0 && (
+                    <div className={fr.cx("fr-mb-3w")}>
+                      <p className={fr.cx("fr-text--lg", "fr-text--bold", "fr-mb-1w")}>
+                        Structure de mutualisation
+                      </p>
+                      <p
+                        className={fr.cx("fr-text--xs", "fr-mb-2w")}
+                        style={{ color: "var(--light-text-mention-grey, #666)" }}
+                      >
+                        Si vous la sélectionnez, la structure vous contactera pour préciser les
+                        modalités d'adhésion.
+                      </p>
+                      <Checkbox
+                        small
+                        options={perimetreOperators.map((op) => ({
                           label: (
                             <span>
                               Je souhaite que <strong>{op.name_with_article || op.name}</strong> me
@@ -391,53 +399,144 @@ export default function ContactForm(props: PageProps) {
                             },
                           },
                         }))}
-                    />
-                  </div>
-                )}
+                      />
+                    </div>
+                  )}
 
-                {selectedServices.length > 0 && (
-                  <div className={fr.cx("fr-mb-3w")}>
-                    <p className={fr.cx("fr-text--lg", "fr-text--bold", "fr-mb-1w")}>Services</p>
-                    <Checkbox
-                      small
-                      options={selectedServices.map((s) => ({
-                        label: s.name,
-                        hintText: s.description || "",
-                        nativeInputProps: {
-                          name: "services",
-                          value: String(s.id),
-                          defaultChecked: true,
+                  {selectedServices.length > 0 && (
+                    <div className={fr.cx("fr-mb-3w")}>
+                      <p className={fr.cx("fr-text--lg", "fr-text--bold", "fr-mb-1w")}>Services</p>
+                      <Checkbox
+                        small
+                        options={selectedServices.map((s) => ({
+                          label: s.name,
+                          hintText: s.description || "",
+                          nativeInputProps: {
+                            name: "services",
+                            value: String(s.id),
+                            defaultChecked: true,
+                          },
+                        }))}
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <p className={fr.cx("fr-mb-2w", "fr-text--lg", "fr-text--bold")}>Précisions</p>
+                    <p
+                      className={fr.cx("fr-text--xs", "fr-mb-1w")}
+                      style={{ color: "var(--light-text-mention-grey, #666)" }}
+                    >
+                      Vous pouvez par exemple préciser les services qui vous intéressent ainsi que
+                      vos préférences (moyens et horaires) pour la prise de contact.
+                    </p>
+                    <Input
+                      label=""
+                      textArea
+                      nativeTextAreaProps={{
+                        name: "precisions",
+                        required: false,
+                        style: {
+                          minHeight: "96px",
+                          minWidth: "100%",
+                          maxWidth: "100%",
                         },
-                      }))}
+                      }}
                     />
                   </div>
-                )}
-
-                <div>
-                  <p className={fr.cx("fr-mb-2w", "fr-text--lg", "fr-text--bold")}>Précisions</p>
-                  <p
-                    className={fr.cx("fr-text--xs", "fr-mb-1w")}
-                    style={{ color: "var(--light-text-mention-grey, #666)" }}
-                  >
-                    Vous pouvez par exemple préciser les services qui vous intéressent ainsi que vos
-                    préférences (moyens et horaires) pour la prise de contact.
-                  </p>
-                  <Input
-                    label=""
-                    textArea
-                    nativeTextAreaProps={{
-                      name: "precisions",
-                      required: false,
-                      style: {
-                        minHeight: "96px",
-                        minWidth: "100%",
-                        maxWidth: "100%",
-                      },
-                    }}
-                  />
                 </div>
               </div>
-            </div>
+            )}
+
+            {showRendezVous && (
+              <div className="form-section">
+                <label className="form-section-title">
+                  <div>
+                    <img src="/icons/services.svg" alt="Votre rendez-vous" width={13} />
+                  </div>
+                  <h6 className={fr.cx("fr-mb-0")}>Votre rendez-vous</h6>
+                </label>
+                <div className="form-section-content">
+                  {webinaires.length > 0 && (
+                    <>
+                      <p className={fr.cx("fr-text--lg", "fr-text--bold", "fr-mb-1w")}>
+                        Présentation en ligne
+                      </p>
+                      <p
+                        className={fr.cx("fr-text--xs", "fr-mb-2w")}
+                        style={{ color: "var(--light-text-mention-grey, #666)" }}
+                      >
+                        Pour vous accompagner à utiliser les services de la Suite territoriale,
+                        inscrivez-vous à un webinaire de présentation.
+                      </p>
+                      <RadioButtons
+                        className={fr.cx("fr-mb-3w") + " rendez-vous-options"}
+                        legend={<span className="fr-sr-only">Choisissez un webinaire</span>}
+                        options={[
+                          ...webinaires.map((webinaire) => ({
+                            label: webinaire.label,
+                            nativeInputProps: {
+                              name: "webinaire",
+                              value: webinaire.value,
+                              required: true,
+                            },
+                          })),
+                          {
+                            label: "Aucun créneau ne me convient",
+                            nativeInputProps: {
+                              name: "webinaire",
+                              value: "Aucun créneau ne me convient",
+                              required: true,
+                            },
+                          },
+                        ]}
+                      />
+                    </>
+                  )}
+
+                  {selectedServices.length > 0 && (
+                    <div className={fr.cx("fr-mb-3w")}>
+                      <p className={fr.cx("fr-text--lg", "fr-text--bold", "fr-mb-1w")}>Services</p>
+                      <Checkbox
+                        small
+                        options={selectedServices.map((s) => ({
+                          label: s.name,
+                          hintText: s.description || "",
+                          nativeInputProps: {
+                            name: "services",
+                            value: String(s.id),
+                            defaultChecked: true,
+                          },
+                        }))}
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <p className={fr.cx("fr-mb-2w")}>Précisions</p>
+                    <p
+                      className={fr.cx("fr-text--xs", "fr-mb-1w")}
+                      style={{ color: "var(--light-text-mention-grey, #666)" }}
+                    >
+                      Vous pouvez indiquer par exemple les services qui vous intéressent.
+                    </p>
+                    <Input
+                      label=""
+                      textArea
+                      nativeTextAreaProps={{
+                        name: "precisions",
+                        required: false,
+                        style: {
+                          minHeight: "96px",
+                          minWidth: "100%",
+                          maxWidth: "100%",
+                        },
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div>
               <Checkbox
@@ -540,6 +639,18 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
   );
   const selectedServices = allServices.filter((s) => serviceIds.has(s.id));
 
+  // The webinaire slot replaces the structure de mutualisation block when no
+  // OPSN covers the collectivité (ANCT accompanies it).
+  const hasPerimetreOperator = (commune.operators || []).some((op) => op.isPerimetre);
+  let webinaires: WebinaireSlot[] = [];
+  if (!hasPerimetreOperator) {
+    try {
+      webinaires = await getUpcomingWebinaireSlots();
+    } catch (error) {
+      console.error("Error fetching webinaires:", error);
+    }
+  }
+
   const communeData: Commune = JSON.parse(JSON.stringify(commune));
 
   return {
@@ -547,6 +658,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
       commune: communeData,
       operatorId: operatorIdParam,
       selectedServices: JSON.parse(JSON.stringify(selectedServices)),
+      webinaires,
     },
   };
 };

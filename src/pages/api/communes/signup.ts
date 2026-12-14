@@ -11,6 +11,7 @@ interface SignUpRequestBody {
   role: string;
   cgu_accepted: "yes";
   precisions?: string;
+  webinaire?: string;
   operatorId?: string;
 }
 
@@ -68,6 +69,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     role,
     email,
     precisions,
+    webinaire,
     cgu_accepted,
     operatorId,
   }: SignUpRequestBody = req.body;
@@ -106,6 +108,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     "role",
     "email",
     "precisions",
+    "webinaire",
   ];
   for (const field of fieldsToValidateLength) {
     const value = req.body[field];
@@ -151,6 +154,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
       ...(commune.type === "commune" ? { CP: commune.zipcode || "" } : {}),
       OPSN: opsnName,
       Membre_OPSN: membreOpsn,
+      RendezVous: webinaire || "",
       Precisions: precisions || "",
       IP: ip,
     };
@@ -183,6 +187,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
       recordToAdd.CP ? `Code postal: ${recordToAdd.CP}` : "",
       recordToAdd.OPSN ? `OPSN: ${recordToAdd.OPSN}` : "",
       recordToAdd.Membre_OPSN ? `Membre OPSN: ${recordToAdd.Membre_OPSN}` : "",
+      recordToAdd.RendezVous ? `Rendez-vous: ${recordToAdd.RendezVous}` : "",
       recordToAdd.Precisions ? `Précisions: ${recordToAdd.Precisions}` : "",
     ].join("\n");
 
