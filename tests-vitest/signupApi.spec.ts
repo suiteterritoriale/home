@@ -314,6 +314,15 @@ describe("webinaire", () => {
       uid: "web-1",
       email: "alice@commune.fr",
     });
+    expect(result.body.webinaireLabel).toEqual(expect.stringContaining("12/01/2027"));
+  });
+
+  test("does not claim a registration when the visitor could not be added", async () => {
+    mocks.addWebinaireAttendee.mockRejectedValue(new WebinaireCalDavError("service", "boom"));
+
+    const result = await call({ webinaire: "web-1" });
+
+    expect(result.body).not.toHaveProperty("webinaireLabel");
   });
 
   test("sends the visitor back to fresh webinaires when the webinaire is unknown", async () => {

@@ -96,6 +96,46 @@ describe("when the slots disappear after a refresh", () => {
   });
 });
 
+describe("after a webinaire signup", () => {
+  const WEBINAIRE = { value: "web-1", label: "12/01/2027 à 10h" };
+  const submit = async (response: object) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(response), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    render(form({ rendezVousSlots: [], webinaires: [WEBINAIRE], selectedServices: [] }));
+    const fill = (label: RegExp, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fill(/^Nom/, "Martin");
+    fill(/^Prénom/, "Alice");
+    fill(/^Fonction/, "DGS");
+    fill(/^Email/, "alice@commune.fr");
+    fireEvent.click(screen.getByLabelText(WEBINAIRE.label));
+    fireEvent.click(screen.getByLabelText(/politique de confidentialité/));
+    fireEvent.submit(screen.getByRole("button", { name: "Continuer" }).closest("form")!);
+  };
+
+  test("says the invitation for that date was emailed, and keeps the contact line", async () => {
+    await submit({ success: true, webinaireLabel: WEBINAIRE.label });
+
+    await screen.findByText(/Vous êtes inscrit au webinaire du 12\/01\/2027 à 10h/);
+    expect(screen.getByText(/invitation/).textContent).toContain("alice@commune.fr");
+    expect(screen.getByText("contact@suite.anct.gouv.fr")).toBeTruthy();
+  });
+
+  test("shows the generic screen when the visitor was not added", async () => {
+    await submit({ success: true });
+
+    await screen.findByText(/Vous serez recontacté/);
+    expect(screen.queryByText(/Vous êtes inscrit/)).toBeNull();
+  });
+});
+
 describe("while a confirmation is running", () => {
   test("the visitor cannot go back to edit the request, so the booking stays the pending one", async () => {
     let finishConfirmation: (response: Response) => void = () => {};

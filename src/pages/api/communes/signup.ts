@@ -40,6 +40,8 @@ type SignUpResponse = {
   requiresCode?: boolean;
   bookingToken?: string;
   slotLabel?: string;
+  /** Set when the visitor was added to a webinaire: its invitation is emailed. */
+  webinaireLabel?: string;
   /** The proposed slots are outdated: the page must reload them. */
   refresh?: boolean;
 };
@@ -362,6 +364,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
       }
     }
 
+    let registeredWebinaireLabel: string | null = null;
     if (selectedWebinaire) {
       try {
         if (!isWebinaireCalDavConfigured()) {
@@ -374,6 +377,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
           }
         } else {
           await addWebinaireAttendee({ uid: selectedWebinaire.uid, email: email.trim() });
+          registeredWebinaireLabel = webinaireLabel;
         }
       } catch (error) {
         if (error instanceof WebinaireCalDavError && error.code === "unavailable") {
@@ -430,7 +434,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
       });
     }
 
-    return res.status(201).json({ success: true, message: "Inscription réussie !" });
+    return res.status(201).json({
+      success: true,
+      message: "Inscription réussie !",
+      ...(registeredWebinaireLabel ? { webinaireLabel: registeredWebinaireLabel } : {}),
+    });
   } catch (error: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) {
     console.error("Signup API Error:", error);
     // A slot that is gone is a user-side outcome, not worth a Sentry event.

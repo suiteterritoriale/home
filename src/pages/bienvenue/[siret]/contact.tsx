@@ -60,6 +60,7 @@ export default function ContactForm(props: PageProps) {
     slotLabel: string;
   } | null>(null);
   const [confirmedSlotLabel, setConfirmedSlotLabel] = useState<string | null>(null);
+  const [registeredWebinaireLabel, setRegisteredWebinaireLabel] = useState<string | null>(null);
   const [selectedOperatorId, setSelectedOperatorId] = useState<string | null>(operatorId);
   // Kept in state: when the slots disappear (refresh after a taken slot), the section changes
   // and these fields are rendered again, they must not lose what the visitor entered.
@@ -172,6 +173,7 @@ export default function ContactForm(props: PageProps) {
         setSubmitStatus(null);
       } else {
         setSubmitStatus({ success: true, message: result.message || "Inscription réussie !" });
+        setRegisteredWebinaireLabel(result.webinaireLabel || null);
         setShowSuccess(true);
         setUserEmail(data.email);
       }
@@ -257,7 +259,13 @@ export default function ContactForm(props: PageProps) {
       >
         <section className={fr.cx("fr-container") + " st-contact-page"}>
           <NextSeo
-            title={confirmedSlotLabel ? "Rendez-vous confirmé" : "Inscription réussie"}
+            title={
+              confirmedSlotLabel
+                ? "Rendez-vous confirmé"
+                : registeredWebinaireLabel
+                  ? "Inscription au webinaire confirmée"
+                  : "Inscription réussie"
+            }
             noindex={true}
           />
           <div>
@@ -288,9 +296,18 @@ export default function ContactForm(props: PageProps) {
                   className={fr.cx("fr-h3", "fr-mb-2w")}
                   style={{ textAlign: "center", color: "var(--text-title-blue-france)" }}
                 >
-                  {confirmedSlotLabel ? "Rendez-vous confirmé" : "Demande confirmée"}
+                  {confirmedSlotLabel
+                    ? "Rendez-vous confirmé"
+                    : registeredWebinaireLabel
+                      ? "Inscription au webinaire confirmée"
+                      : "Demande confirmée"}
                 </h3>
-                {confirmedSlotLabel ? (
+                {registeredWebinaireLabel ? (
+                  <p className={fr.cx("fr-text--lg", "fr-mb-2w")} style={{ textAlign: "center" }}>
+                    Vous êtes inscrit au webinaire du {registeredWebinaireLabel}. Une invitation
+                    vous a été envoyée par email à l’adresse {userEmail}. À bientôt !
+                  </p>
+                ) : confirmedSlotLabel ? (
                   <p className={fr.cx("fr-text--lg", "fr-mb-2w")} style={{ textAlign: "center" }}>
                     Votre rendez-vous du {confirmedSlotLabel} est confirmé. Un email de confirmation
                     vous a été envoyé à l’adresse {userEmail}.
