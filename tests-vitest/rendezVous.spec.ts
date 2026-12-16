@@ -774,6 +774,22 @@ describe("when a later week page fails to load", () => {
     expect(cacheState.store.get(SLOT_CACHE_KEY)?.value.toString()).toBe(SLOTS_HTML);
   });
 
+  test("prefers the partial fresh listing when the older copy has no slot left", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    seedSlotCache();
+    cacheState.store.get(SLOT_CACHE_KEY)!.created_at = new Date(Date.now() - 3600 * 1000);
+    queue.push(
+      { respond: () => htmlResponse(page1) },
+      { respond: () => new Response("down", { status: 503 }) },
+    );
+
+    const slots = await getRendezVousSlots(false, new Date("2027-01-01T10:00:00Z"));
+
+    expect(slots.map(({ value }) => value)).toEqual(["2027-01-04 10:00:00 +0100"]);
+    expect(cacheState.store.get(SLOT_CACHE_KEY)?.value.toString()).toBe(SLOTS_HTML);
+  });
+
   test("shows the partial listing without caching it when nothing was cached", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});

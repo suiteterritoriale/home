@@ -16,7 +16,7 @@ import {
   isWebinaireCalDavConfigured,
   WebinaireCalDavError,
 } from "@/lib/webinaires/caldav";
-import { findUpcomingWebinaire } from "@/lib/webinaires/server";
+import { findUpcomingWebinaire, invalidateWebinaires } from "@/lib/webinaires/server";
 import * as Sentry from "@sentry/nextjs";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { RateLimiterMemory } from "rate-limiter-flexible";
@@ -232,6 +232,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     }
 
     const webinaireSelection = typeof webinaire === "string" ? webinaire.trim() : "";
+    if (
+      webinaireSelection &&
+      webinaireSelection !== NO_SLOT_VALUE &&
+      (commune.operators || []).some((op) => op.isPerimetre)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "L'inscription à un webinaire n'est pas disponible pour cette collectivité.",
+      });
+    }
     let selectedWebinaire: Awaited<ReturnType<typeof findUpcomingWebinaire>> = null;
     let webinaireLookupFailed = false;
     if (webinaireSelection && webinaireSelection !== NO_SLOT_VALUE) {
@@ -366,7 +376,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
           await addWebinaireAttendee({ uid: selectedWebinaire.uid, email: email.trim() });
         }
       } catch (error) {
-        if (error instanceof WebinaireCalDavError && error.code === "unavailable") throw error;
+        if (error instanceof WebinaireCalDavError && error.code === "unavailable") {
+          // The page reloads its list on this answer: it must not read the stale copy.
+          await invalidateWebinaires();
+          throw error;
+        }
         degrade("webinaire", error, `Webinaire à ajouter à la main: ${webinaireLabel}`);
       }
     }

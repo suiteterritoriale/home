@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   findRendezVousSlot: vi.fn(),
   startRendezVousBooking: vi.fn(),
   findUpcomingWebinaire: vi.fn(),
+  invalidateWebinaires: vi.fn(),
   addWebinaireAttendee: vi.fn(),
   isWebinaireCalDavConfigured: vi.fn(),
   postToMessages: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock("@/lib/rdvsp/server", async (importOriginal) => ({
 }));
 vi.mock("@/lib/webinaires/server", () => ({
   findUpcomingWebinaire: mocks.findUpcomingWebinaire,
+  invalidateWebinaires: mocks.invalidateWebinaires,
 }));
 vi.mock("@/lib/webinaires/caldav", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/webinaires/caldav")>()),
@@ -334,6 +336,20 @@ describe("webinaire", () => {
     expect(result.status).toBe(409);
     expect(result.body).toMatchObject({ refresh: true });
     expect(mocks.captureException).not.toHaveBeenCalled();
+    expect(mocks.invalidateWebinaires).toHaveBeenCalledTimes(1);
+  });
+
+  test("refuses a webinaire for a collectivité with a perimetre operator", async () => {
+    mocks.findOrganizationsWithOperators.mockResolvedValue({
+      ...COMMUNE,
+      operators: [{ id: "op", name: "OPSN", isPerimetre: true, isAdherent: false }],
+    });
+
+    const result = await call({ webinaire: "web-1" });
+
+    expect(result.status).toBe(400);
+    expect(mocks.postToMessages).not.toHaveBeenCalled();
+    expect(mocks.addWebinaireAttendee).not.toHaveBeenCalled();
   });
 
   test("keeps the signup when the calendar server fails, and gives the team a manual task", async () => {

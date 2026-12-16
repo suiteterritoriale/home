@@ -108,8 +108,8 @@ envoyé par email, puis création du rendez-vous.
 
 Toutes les redirections sont refusées si elles sortent de l'origine de `SIGNUP_RDVSP_URL`.
 `SIGNUP_RDVSP_URL` doit être en HTTPS (le HTTP n'est accepté que vers `localhost`, hors production,
-pour un serveur factice). Une confirmation en attente s'arrête si l'opérateur vide ou change cette
-variable.
+pour un serveur factice). Une confirmation en attente s'arrête si l'opérateur vide cette
+variable ou en change l'origine (le domaine).
 
 ### Webinaire (calendrier CalDAV)
 

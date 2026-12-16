@@ -285,8 +285,14 @@ export async function getRendezVousSlots(
   }
 
   if (cacheEntry) {
+    const staleSlots = toSlots(cacheEntry.value.toString("utf8"), url, now);
+    if (staleSlots.length === 0 && freshHtml) {
+      // The old copy has nothing left to offer: the partial fresh list is better.
+      console.warn("Showing a partial rendez-vous slots list after a fetch failure.");
+      return toSlots(freshHtml, url, now);
+    }
     console.warn("Using stale rendez-vous slots cache after a fetch failure.");
-    return toSlots(cacheEntry.value.toString("utf8"), url, now);
+    return staleSlots;
   }
 
   if (freshHtml) {

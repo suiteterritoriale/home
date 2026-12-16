@@ -105,6 +105,17 @@ async function loadWebinaires(forceRefresh: boolean, now: Date): Promise<Webinai
   throw new Error("The webinaires calendar is unavailable and nothing is cached.");
 }
 
+/** Drops the cached list so the next page load reads the calendar. */
+export async function invalidateWebinaires(): Promise<void> {
+  try {
+    await cache.delete(cacheKey());
+  } catch (error) {
+    console.warn(
+      `Failed to invalidate webinaires cache: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
 /** Every upcoming webinaire, for the page: an unavailable calendar gives an empty list. */
 export async function getUpcomingWebinaires(
   forceRefresh: boolean = false,
