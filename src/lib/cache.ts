@@ -66,6 +66,18 @@ class PostgresCache {
     }
   }
 
+  async deleteExpired(prefix: string, ttlSeconds: number): Promise<void> {
+    try {
+      await pool.query(
+        "DELETE FROM cache WHERE starts_with(key, $1) AND created_at < NOW() - make_interval(secs => $2)",
+        [prefix, ttlSeconds],
+      );
+    } catch (error) {
+      console.error("Cache deleteExpired error:", error);
+      throw error;
+    }
+  }
+
   async clear(): Promise<void> {
     try {
       await pool.query("DELETE FROM cache");

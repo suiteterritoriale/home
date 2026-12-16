@@ -18,6 +18,9 @@
 	admin off
 	servers {
 		trusted_proxies static private_ranges
+		# Parse X-Forwarded-For right to left: the router appends the client IP,
+		# so the leftmost entry can be forged by the client.
+		trusted_proxies_strict
 	}
 }
 

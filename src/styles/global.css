@@ -378,6 +378,120 @@ body {
     padding: 2rem;
   }
 
+  /* Extra air before "Aucun créneau ne me convient". */
+  .rendez-vous-options .fr-fieldset__content > .fr-radio-group:last-child {
+    margin-top: 1rem;
+  }
+
+  .rendez-vous-calendar {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .rendez-vous-calendar__days {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.5rem;
+    align-items: start;
+  }
+
+  .rendez-vous-calendar__day {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .rendez-vous-calendar__day-title {
+    margin: 0;
+    min-height: 2.25rem;
+    text-align: center;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    font-weight: 700;
+    color: var(--text-title-blue-france);
+  }
+
+  .rendez-vous-calendar__slots {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  .rendez-vous-calendar__slot {
+    position: relative;
+    display: block;
+    cursor: pointer;
+  }
+
+  .rendez-vous-calendar__input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+  }
+
+  .rendez-vous-calendar__slot-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.25rem;
+    padding: 0.25rem 0.125rem;
+    border: 1px solid var(--border-action-high-blue-france, #000091);
+    border-radius: 4px;
+    background: var(--background-default-grey, #fff);
+    color: var(--text-action-high-blue-france, #000091);
+    font-size: 0.75rem;
+    line-height: 1.2;
+    font-weight: 700;
+    transition:
+      background-color 0.15s,
+      color 0.15s;
+  }
+
+  .rendez-vous-calendar__slot:hover .rendez-vous-calendar__slot-label {
+    background: var(--background-alt-blue-france, #f5f5fe);
+  }
+
+  .rendez-vous-calendar__input:checked + .rendez-vous-calendar__slot-label {
+    background: var(--background-action-high-blue-france, #000091);
+    color: var(--text-inverted-blue-france, #fff);
+  }
+
+  .rendez-vous-calendar__input:focus-visible + .rendez-vous-calendar__slot-label {
+    outline: 2px solid var(--border-active-blue-france, #0a76f6);
+    outline-offset: 2px;
+  }
+
+  .rendez-vous-calendar__none {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    cursor: pointer;
+    font-size: 0.875rem;
+  }
+
+  .rendez-vous-calendar__none input {
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    accent-color: var(--background-action-high-blue-france, #000091);
+  }
+
+  @media (max-width: 576px) {
+    .rendez-vous-calendar__days {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(4.25rem, 1fr);
+      overflow-x: auto;
+      padding-bottom: 0.25rem;
+    }
+  }
+
   .id-card {
     display: flex;
     flex-direction: column;
