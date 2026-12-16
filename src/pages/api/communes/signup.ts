@@ -1,4 +1,22 @@
 import { findOrganizationsWithOperators } from "@/lib/db";
+import { isMessagesConfigured, postToMessages } from "@/lib/messages";
+import { hasRendezVousCriteria, NO_SLOT_VALUE } from "@/lib/rdvsp";
+import {
+  findRendezVousSlot,
+  getRendezVousErrorStatus,
+  RendezVousError,
+  startRendezVousBooking,
+  type StartRendezVousBookingResult,
+} from "@/lib/rdvsp/server";
+import { formatWebinaireSlot } from "@/lib/webinaires";
+import {
+  addWebinaireAttendee,
+  getWebinaireCalDavErrorStatus,
+  isValidEmail,
+  isWebinaireCalDavConfigured,
+  WebinaireCalDavError,
+} from "@/lib/webinaires/caldav";
+import { findUpcomingWebinaire } from "@/lib/webinaires/server";
 import * as Sentry from "@sentry/nextjs";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { RateLimiterMemory } from "rate-limiter-flexible";
@@ -12,12 +30,18 @@ interface SignUpRequestBody {
   cgu_accepted: "yes";
   precisions?: string;
   webinaire?: string;
+  rendezVous?: string;
   operatorId?: string;
 }
 
 type SignUpResponse = {
   success: boolean;
   message?: string;
+  requiresCode?: boolean;
+  bookingToken?: string;
+  slotLabel?: string;
+  /** The proposed slots are outdated: the page must reload them. */
+  refresh?: boolean;
 };
 
 const MAX_REQUESTS_PER_HOUR = 5;
@@ -70,6 +94,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     email,
     precisions,
     webinaire,
+    rendezVous,
     cgu_accepted,
     operatorId,
   }: SignUpRequestBody = req.body;
@@ -101,6 +126,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     });
   }
 
+  for (const field of ["siret", "name", "firstname", "role", "email"] as const) {
+    if (typeof req.body[field] !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: `Le champ ${field} est invalide.`,
+      });
+    }
+  }
+
+  if (!isValidEmail(email)) {
+    return res.status(400).json({
+      success: false,
+      message: "L'adresse email fournie est invalide.",
+    });
+  }
+
   const fieldsToValidateLength: (keyof SignUpRequestBody)[] = [
     "siret",
     "name",
@@ -109,6 +150,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     "email",
     "precisions",
     "webinaire",
+    "rendezVous",
   ];
   for (const field of fieldsToValidateLength) {
     const value = req.body[field];
@@ -143,6 +185,81 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     const opsnName = selectedOperator?.name || "";
     const membreOpsn = selectedOperator ? (selectedOperator.isAdherent ? "Oui" : "Non") : "";
 
+    const rendezVousSelection = typeof rendezVous === "string" ? rendezVous.trim() : "";
+    const selectedRendezVousSlot =
+      rendezVousSelection && rendezVousSelection !== NO_SLOT_VALUE ? rendezVousSelection : null;
+
+    if (selectedRendezVousSlot) {
+      const hasPerimetreOperator = (commune.operators || []).some((op) => op.isPerimetre);
+      if (hasPerimetreOperator || !hasRendezVousCriteria(commune.rcpnt)) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "La prise de rendez-vous individuel n'est pas disponible pour cette collectivité.",
+        });
+      }
+    }
+
+    // The signup is recorded by the Messages notification below. A failure of
+    // the booking or webinaire services must not fail it: the team handles
+    // those by hand. Only a slot that is no longer available goes back to the user.
+    const manualFollowUps: string[] = [];
+    const degrade = (target: string, error: unknown, followUp: string) => {
+      console.error(`Signup ${target} step failed:`, error);
+      Sentry.captureException(error, {
+        extra: { requestBody: req.body, signupRecordAttempt: recordToAdd },
+        tags: { api_route: "/api/communes/signup", target },
+      });
+      manualFollowUps.push(followUp);
+    };
+
+    let rendezVousSlot: Awaited<ReturnType<typeof findRendezVousSlot>> = null;
+    let rendezVousLookupFailed = false;
+    if (selectedRendezVousSlot) {
+      try {
+        rendezVousSlot = await findRendezVousSlot(selectedRendezVousSlot);
+      } catch (error) {
+        rendezVousLookupFailed = true;
+        degrade("rendezvous", error, `Rendez-vous à réserver à la main: ${selectedRendezVousSlot}`);
+      }
+    }
+    if (selectedRendezVousSlot && !rendezVousSlot && !rendezVousLookupFailed) {
+      return res.status(409).json({
+        success: false,
+        message: "Ce créneau n'est plus disponible. Veuillez en sélectionner un autre.",
+        refresh: true,
+      });
+    }
+
+    const webinaireSelection = typeof webinaire === "string" ? webinaire.trim() : "";
+    let selectedWebinaire: Awaited<ReturnType<typeof findUpcomingWebinaire>> = null;
+    let webinaireLookupFailed = false;
+    if (webinaireSelection && webinaireSelection !== NO_SLOT_VALUE) {
+      try {
+        selectedWebinaire = await findUpcomingWebinaire(webinaireSelection);
+      } catch (error) {
+        webinaireLookupFailed = true;
+        degrade("webinaire", error, `Webinaire à ajouter à la main: ${webinaireSelection}`);
+      }
+    }
+
+    if (
+      webinaireSelection &&
+      webinaireSelection !== NO_SLOT_VALUE &&
+      !selectedWebinaire &&
+      !webinaireLookupFailed
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: "Ce webinaire n'est plus disponible. Veuillez en sélectionner un autre.",
+        refresh: true,
+      });
+    }
+
+    const webinaireLabel = selectedWebinaire
+      ? formatWebinaireSlot(selectedWebinaire).label
+      : webinaireSelection;
+
     recordToAdd = {
       Nom: fullName,
       Prenom: firstname || "",
@@ -154,26 +271,32 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
       ...(commune.type === "commune" ? { CP: commune.zipcode || "" } : {}),
       OPSN: opsnName,
       Membre_OPSN: membreOpsn,
-      RendezVous: webinaire || "",
+      RendezVous: rendezVousSlot?.label || rendezVousSelection || webinaireLabel || "",
       Precisions: precisions || "",
       IP: ip,
     };
 
-    const messagesEndpoint = process.env.SIGNUP_MESSAGES_API_ENDPOINT;
-    const messagesChannelId = process.env.SIGNUP_MESSAGES_CHANNEL_ID;
+    const messagesConfigured = isMessagesConfigured();
 
-    if (!messagesEndpoint || !messagesChannelId) {
-      console.error(
-        "SIGNUP_MESSAGES_API_ENDPOINT or SIGNUP_MESSAGES_CHANNEL_ID is not configured.",
-      );
-      Sentry.captureMessage("Messages API configuration missing", {
-        level: "error",
-        extra: { requestBody: req.body },
-      });
-      return res.status(500).json({
-        success: false,
-        message: "Erreur de configuration serveur. Veuillez réessayer plus tard ou nous contacter.",
-      });
+    if (!messagesConfigured) {
+      if (process.env.NODE_ENV === "development") {
+        console.warn(
+          "SIGNUP_MESSAGES_API_ENDPOINT or SIGNUP_MESSAGES_CHANNEL_ID is not configured; skipping Messages API in development.",
+        );
+      } else {
+        console.error(
+          "SIGNUP_MESSAGES_API_ENDPOINT or SIGNUP_MESSAGES_CHANNEL_ID is not configured.",
+        );
+        Sentry.captureMessage("Messages API configuration missing", {
+          level: "error",
+          extra: { requestBody: req.body },
+        });
+        return res.status(500).json({
+          success: false,
+          message:
+            "Erreur de configuration serveur. Veuillez réessayer plus tard ou nous contacter.",
+        });
+      }
     }
 
     const textBody = [
@@ -191,37 +314,127 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
       recordToAdd.Precisions ? `Précisions: ${recordToAdd.Precisions}` : "",
     ].join("\n");
 
-    const messagesResponse = await fetch(`${messagesEndpoint}deliver/`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Channel-ID": messagesChannelId,
-      },
-      body: JSON.stringify({ email, textBody }),
-    });
+    // First thing after validation: the team must be notified even if the
+    // booking or the webinaire registration below fails and the user retries
+    // (which sends a second notification).
+    if (messagesConfigured) {
+      const messagesResponse = await postToMessages(email, textBody);
 
-    if (!messagesResponse.ok) {
-      const errorMsg = `Failed to post signup to Messages API (status ${messagesResponse.status}).`;
-      console.error(errorMsg);
-      Sentry.captureMessage(errorMsg, {
-        level: "error",
-        extra: { requestBody: req.body, status: messagesResponse.status },
-        tags: { api_route: "/api/communes/signup", target: "messages" },
-      });
-      return res.status(500).json({
-        success: false,
-        message:
-          "Échec de l'enregistrement de l'inscription (service distant). Veuillez réessayer plus tard ou nous contacter.",
+      if (!messagesResponse.ok) {
+        const errorMsg = `Failed to post signup to Messages API (status ${messagesResponse.status}).`;
+        console.error(errorMsg);
+        Sentry.captureMessage(errorMsg, {
+          level: "error",
+          extra: { requestBody: req.body, status: messagesResponse.status },
+          tags: { api_route: "/api/communes/signup", target: "messages" },
+        });
+        return res.status(500).json({
+          success: false,
+          message:
+            "Échec de l'enregistrement de l'inscription (service distant). Veuillez réessayer plus tard ou nous contacter.",
+        });
+      }
+    }
+
+    let rendezVousBooking: StartRendezVousBookingResult | null = null;
+    if (rendezVousSlot) {
+      try {
+        rendezVousBooking = await startRendezVousBooking({
+          slot: rendezVousSlot,
+          firstName: firstname.trim(),
+          lastName: name.trim(),
+          email: email.trim(),
+          phone: commune.phone?.trim() || undefined,
+        });
+      } catch (error) {
+        if (error instanceof RendezVousError && error.code === "unavailable") throw error;
+        degrade("rendezvous", error, `Rendez-vous à réserver à la main: ${rendezVousSlot.label}`);
+      }
+    }
+
+    if (selectedWebinaire) {
+      try {
+        if (!isWebinaireCalDavConfigured()) {
+          if (process.env.NODE_ENV === "development") {
+            console.warn(
+              "WEBINAIRES_CALDAV_URL, WEBINAIRES_CALDAV_USERNAME or WEBINAIRES_CALDAV_PASSWORD is not configured; skipping CalDAV attendee in development.",
+            );
+          } else {
+            throw new Error("Webinaire CalDAV configuration missing");
+          }
+        } else {
+          await addWebinaireAttendee({ uid: selectedWebinaire.uid, email: email.trim() });
+        }
+      } catch (error) {
+        if (error instanceof WebinaireCalDavError && error.code === "unavailable") throw error;
+        degrade("webinaire", error, `Webinaire à ajouter à la main: ${webinaireLabel}`);
+      }
+    }
+
+    if (manualFollowUps.length > 0) {
+      // Best effort: the first notification already reached the team.
+      if (messagesConfigured) {
+        try {
+          await postToMessages(
+            email,
+            [
+              `Action manuelle requise pour l'inscription de ${recordToAdd.Mail}:`,
+              ...manualFollowUps,
+            ].join("\n"),
+          );
+        } catch (error) {
+          console.error("Failed to post the manual follow-up to Messages API:", error);
+        }
+      }
+      // With a started booking the user still has to enter the code below.
+      if (!rendezVousBooking) {
+        return res.status(201).json({
+          success: true,
+          message:
+            "Votre demande est enregistrée. Nous n'avons pas pu finaliser automatiquement votre inscription, notre équipe vous recontactera par email.",
+        });
+      }
+    }
+
+    if (rendezVousBooking) {
+      return res.status(200).json({
+        success: true,
+        message: "Un code de confirmation vous a été envoyé par email.",
+        requiresCode: true,
+        bookingToken: rendezVousBooking.token,
+        slotLabel: rendezVousBooking.slotLabel,
       });
     }
 
     return res.status(201).json({ success: true, message: "Inscription réussie !" });
   } catch (error: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) {
     console.error("Signup API Error:", error);
-    Sentry.captureException(error, {
-      extra: { requestBody: req.body, signupRecordAttempt: recordToAdd },
-      tags: { api_route: "/api/communes/signup" },
-    });
+    // A slot that is gone is a user-side outcome, not worth a Sentry event.
+    const slotGone =
+      (error instanceof RendezVousError || error instanceof WebinaireCalDavError) &&
+      error.code === "unavailable";
+    if (!slotGone) {
+      Sentry.captureException(error, {
+        extra: { requestBody: req.body, signupRecordAttempt: recordToAdd },
+        tags: { api_route: "/api/communes/signup" },
+      });
+    }
+
+    if (error instanceof RendezVousError) {
+      return res.status(getRendezVousErrorStatus(error.code)).json({
+        success: false,
+        message: error.message,
+        refresh: error.code === "unavailable",
+      });
+    }
+
+    if (error instanceof WebinaireCalDavError) {
+      return res.status(getWebinaireCalDavErrorStatus(error.code)).json({
+        success: false,
+        message: error.message,
+        refresh: error.code === "unavailable",
+      });
+    }
 
     let userMessage =
       "Échec du traitement de l'inscription. Veuillez réessayer plus tard ou nous contacter.";

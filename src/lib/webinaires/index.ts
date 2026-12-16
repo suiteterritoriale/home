@@ -1,7 +1,7 @@
 import { convertIcsCalendar, getEventEnd, type IcsEvent } from "ts-ics";
 
 /**
- * Webinaires reader built on ts-ics. The feed publishes every session as its
+ * Webinaires reader built on ts-ics. The calendar holds every session as its
  * own VEVENT, so recurrences are not expanded.
  */
 
@@ -10,7 +10,6 @@ export interface Webinaire {
   title: string;
   start: Date;
   end: Date | null;
-  timeZone: string;
 }
 
 export interface WebinaireSlot {
@@ -28,7 +27,6 @@ function toWebinaire(event: IcsEvent): Webinaire | null {
     title: event.summary.trim(),
     start: event.start.date,
     end: event.end?.date ?? (event.duration ? getEventEnd(event) : null),
-    timeZone: event.start.local?.timezone ?? "UTC",
   };
 }
 
@@ -36,9 +34,9 @@ function eventKey(webinaire: Webinaire): string {
   return `${webinaire.start.getTime()}|${webinaire.title.toLowerCase()}`;
 }
 
-export function parseIcsEvents(ics: string): Webinaire[] {
-  const calendar = convertIcsCalendar(undefined, ics);
-  const events = calendar.events ?? [];
+/** `icsList`: one calendar data string per calendar object (a resource can hold several VEVENTs). */
+export function parseIcsEvents(icsList: string[]): Webinaire[] {
+  const events = icsList.flatMap((ics) => convertIcsCalendar(undefined, ics).events ?? []);
 
   // Keep the latest revision of each UID.
   const byUid = new Map<string, IcsEvent>();
@@ -50,11 +48,12 @@ export function parseIcsEvents(ics: string): Webinaire[] {
     }
   }
 
-  // Then drop events that describe the same session under a different UID
-  // (the feed carries a few duplicates).
+  // Then drop cancelled events and events that describe the same session under
+  // a different UID (the feed carries a few duplicates).
   const seen = new Set<string>();
   const unique: Webinaire[] = [];
   for (const event of byUid.values()) {
+    if (event.status === "CANCELLED") continue;
     const webinaire = toWebinaire(event);
     if (!webinaire) continue;
     const key = eventKey(webinaire);
@@ -75,6 +74,14 @@ export function selectUpcomingWebinaires(
     .filter((webinaire) => (webinaire.end ?? webinaire.start).getTime() >= now.getTime())
     .sort((a, b) => a.start.getTime() - b.start.getTime())
     .slice(0, limit);
+}
+
+export function findWebinaireBySelection(
+  webinaires: Webinaire[],
+  selection: string,
+): Webinaire | null {
+  const value = selection.trim();
+  return webinaires.find((webinaire) => webinaire.uid === value) ?? null;
 }
 
 export function formatWebinaireSlot(webinaire: Webinaire): WebinaireSlot {
@@ -100,5 +107,5 @@ export function formatWebinaireSlot(webinaire: Webinaire): WebinaireSlot {
   const time = minute === "00" ? `${hour}h` : `${hour}h${minute}`;
   const label = `${date} à ${time}`;
 
-  return { value: label, label };
+  return { value: webinaire.uid, label };
 }

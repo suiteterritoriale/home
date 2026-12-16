@@ -1,4 +1,9 @@
-import { formatWebinaireSlot, parseIcsEvents, selectUpcomingWebinaires } from "@/lib/webinaires";
+import {
+  findWebinaireBySelection,
+  formatWebinaireSlot,
+  parseIcsEvents,
+  selectUpcomingWebinaires,
+} from "@/lib/webinaires";
 import { expect, test } from "vitest";
 
 const ICS = [
@@ -64,7 +69,7 @@ const ICS = [
 
 test("parses, dedupes and sorts upcoming webinaires", () => {
   const now = new Date("2026-12-14T00:00:00Z");
-  const upcoming = selectUpcomingWebinaires(parseIcsEvents(ICS), now, 4);
+  const upcoming = selectUpcomingWebinaires(parseIcsEvents([ICS]), now, 4);
 
   expect(upcoming.map((webinaire) => webinaire.title)).toEqual([
     "Webinaire embarquement La Suite territoriale",
@@ -73,15 +78,47 @@ test("parses, dedupes and sorts upcoming webinaires", () => {
   ]);
 
   expect(upcoming.map(formatWebinaireSlot)).toEqual([
-    { value: "05/01/2027 à 10h", label: "05/01/2027 à 10h" },
-    { value: "02/02/2027 à 10h30", label: "02/02/2027 à 10h30" },
-    { value: "02/03/2027 à 10h", label: "02/03/2027 à 10h" },
+    { value: "future-1", label: "05/01/2027 à 10h" },
+    { value: "future-2", label: "02/02/2027 à 10h30" },
+    { value: "future-utc", label: "02/03/2027 à 10h" },
   ]);
+});
+
+test("finds a webinaire by uid only", () => {
+  const now = new Date("2026-12-14T00:00:00Z");
+  const upcoming = selectUpcomingWebinaires(parseIcsEvents([ICS]), now, 4);
+
+  expect(findWebinaireBySelection(upcoming, "future-2")?.title).toBe(
+    "Webinaire embarquement La Suite territoriale",
+  );
+  expect(findWebinaireBySelection(upcoming, "02/02/2027 à 10h30")).toBeNull();
+  expect(findWebinaireBySelection(upcoming, "unknown")).toBeNull();
+});
+
+test("ignores cancelled webinaires", () => {
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "BEGIN:VEVENT",
+    "UID:cancelled",
+    "DTSTART:20270105T090000Z",
+    "SUMMARY:Annulé",
+    "STATUS:CANCELLED",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:ok",
+    "DTSTART:20270106T090000Z",
+    "SUMMARY:Maintenu",
+    "STATUS:CONFIRMED",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+
+  expect(parseIcsEvents([ics]).map((webinaire) => webinaire.uid)).toEqual(["ok"]);
 });
 
 test("respects the limit", () => {
   const now = new Date("2026-12-14T00:00:00Z");
-  expect(selectUpcomingWebinaires(parseIcsEvents(ICS), now, 2)).toHaveLength(2);
+  expect(selectUpcomingWebinaires(parseIcsEvents([ICS]), now, 2)).toHaveLength(2);
 });
 
 test("unfolds continuation lines", () => {
@@ -96,7 +133,7 @@ test("unfolds continuation lines", () => {
     "END:VCALENDAR",
   ].join("\r\n");
 
-  const [webinaire] = parseIcsEvents(ics);
+  const [webinaire] = parseIcsEvents([ics]);
   expect(webinaire.title).toBe(
     "Webinaire « Domaines » : dotez votre commune d’un nom de domaine conforme",
   );

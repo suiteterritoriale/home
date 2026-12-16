@@ -1,95 +1,129 @@
 import { cache, isExpired } from "@/lib/cache";
+import { fetchUpcomingWebinaireIcs, isWebinaireCalDavConfigured } from "./caldav";
 import {
+  findWebinaireBySelection,
   formatWebinaireSlot,
   parseIcsEvents,
   selectUpcomingWebinaires,
+  type Webinaire,
   type WebinaireSlot,
 } from "./index";
 
-const CACHE_KEY_PREFIX = "webinaires:ical";
+const CACHE_KEY_PREFIX = "webinaires:caldav";
 const CACHE_TTL_SECONDS = 3600;
 const MAX_SLOTS = 4;
 
-function getIcalUrl(): string | null {
-  const url = process.env.WEBINAIRES_ICAL_URL?.trim();
-  return url ? url : null;
+/**
+ * What the cache keeps: the fields shown on the form only. The calendar data
+ * itself is never stored, since it lists the guests' email addresses.
+ */
+interface StoredWebinaire {
+  uid: string;
+  title: string;
+  start: string;
+  end: string | null;
 }
 
-async function fetchIcs(url: string, timeoutMs: number): Promise<string | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+function cacheKey(): string {
+  return `${CACHE_KEY_PREFIX}:${process.env.WEBINAIRES_CALDAV_URL?.trim() ?? ""}`;
+}
 
+function serialize(webinaires: Webinaire[]): Buffer {
+  const stored: StoredWebinaire[] = webinaires.map((webinaire) => ({
+    uid: webinaire.uid,
+    title: webinaire.title,
+    start: webinaire.start.toISOString(),
+    end: webinaire.end?.toISOString() ?? null,
+  }));
+  return Buffer.from(JSON.stringify(stored), "utf8");
+}
+
+function deserialize(value: Buffer): Webinaire[] | null {
   try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      headers: { Accept: "text/calendar" },
-      cache: "no-store",
-    });
-
-    if (!response.ok) {
-      console.error(`Failed to fetch webinaires calendar (status ${response.status}).`);
-      return null;
-    }
-
-    return await response.text();
+    const stored = JSON.parse(value.toString("utf8")) as StoredWebinaire[];
+    return stored.map((webinaire) => ({
+      uid: webinaire.uid,
+      title: webinaire.title,
+      start: new Date(webinaire.start),
+      end: webinaire.end ? new Date(webinaire.end) : null,
+    }));
   } catch (error) {
     console.error(
-      `Failed to fetch webinaires calendar: ${error instanceof Error ? error.message : String(error)}`,
+      `Failed to read cached webinaires: ${error instanceof Error ? error.message : String(error)}`,
     );
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
-function toSlots(ics: string, now: Date): WebinaireSlot[] {
+async function fetchWebinaires(now: Date, timeoutMs: number): Promise<Webinaire[] | null> {
   try {
-    const upcoming = selectUpcomingWebinaires(parseIcsEvents(ics), now, MAX_SLOTS);
-    return upcoming.map(formatWebinaireSlot);
+    return parseIcsEvents(await fetchUpcomingWebinaireIcs(now, timeoutMs));
   } catch (error) {
     console.error(
-      `Failed to parse webinaires calendar: ${error instanceof Error ? error.message : String(error)}`,
+      `Failed to fetch webinaires from the calendar: ${error instanceof Error ? error.message : String(error)}`,
     );
-    return [];
+    return null;
   }
 }
 
 /**
- * Upcoming webinaire slots, cached in Postgres like the CMS content. When the
- * feed is unreachable, the last cached copy is reused instead of failing the
- * page.
+ * Upcoming webinaires from the CalDAV calendar, cached in Postgres. When the
+ * calendar is unreachable, the last cached copy is reused instead of failing
+ * the page.
  */
+export async function getUpcomingWebinaires(
+  forceRefresh: boolean = false,
+  now: Date = new Date(),
+  limit: number = MAX_SLOTS,
+): Promise<Webinaire[]> {
+  if (!isWebinaireCalDavConfigured()) return [];
+
+  const key = cacheKey();
+  const cacheEntry = forceRefresh ? null : await cache.get(key);
+  const cached = cacheEntry ? deserialize(cacheEntry.value) : null;
+
+  if (cacheEntry && cached && !isExpired(cacheEntry, CACHE_TTL_SECONDS)) {
+    return selectUpcomingWebinaires(cached, now, limit);
+  }
+
+  const fresh = await fetchWebinaires(now, cacheEntry ? 5000 : 10000);
+
+  if (fresh) {
+    try {
+      await cache.set(key, serialize(fresh));
+    } catch (error) {
+      console.warn(
+        `Failed to cache webinaires: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    return selectUpcomingWebinaires(fresh, now, limit);
+  }
+
+  if (cached) {
+    console.warn("Using stale webinaires cache after a fetch failure.");
+    return selectUpcomingWebinaires(cached, now, limit);
+  }
+
+  return [];
+}
+
 export async function getUpcomingWebinaireSlots(
   forceRefresh: boolean = false,
   now: Date = new Date(),
 ): Promise<WebinaireSlot[]> {
-  const url = getIcalUrl();
-  if (!url) return [];
+  const webinaires = await getUpcomingWebinaires(forceRefresh, now);
+  return webinaires.map(formatWebinaireSlot);
+}
 
-  const cacheKey = `${CACHE_KEY_PREFIX}:${url}`;
-  const cacheEntry = forceRefresh ? null : await cache.get(cacheKey);
+export async function findUpcomingWebinaire(
+  selection: string,
+  now: Date = new Date(),
+): Promise<Webinaire | null> {
+  const cached = await getUpcomingWebinaires(false, now, Number.MAX_SAFE_INTEGER);
+  const found = findWebinaireBySelection(cached, selection);
+  if (found) return found;
 
-  if (cacheEntry && !isExpired(cacheEntry, CACHE_TTL_SECONDS)) {
-    return toSlots(cacheEntry.value.toString("utf8"), now);
-  }
-
-  const freshIcs = await fetchIcs(url, cacheEntry ? 5000 : 10000);
-
-  if (freshIcs) {
-    try {
-      await cache.set(cacheKey, Buffer.from(freshIcs, "utf8"));
-    } catch (error) {
-      console.warn(
-        `Failed to cache webinaires calendar: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-    return toSlots(freshIcs, now);
-  }
-
-  if (cacheEntry) {
-    console.warn("Using stale webinaires calendar cache after a fetch failure.");
-    return toSlots(cacheEntry.value.toString("utf8"), now);
-  }
-
-  return [];
+  // Unknown in the cached list: refresh it so the reloaded page is up to date.
+  const refreshed = await getUpcomingWebinaires(true, now, Number.MAX_SAFE_INTEGER);
+  return findWebinaireBySelection(refreshed, selection);
 }
