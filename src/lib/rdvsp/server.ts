@@ -139,8 +139,13 @@ function getRendezVousEnvUrl(): string | null {
 
   try {
     const url = new URL(raw);
-    if (url.protocol !== "https:" && url.protocol !== "http:") {
-      console.error(`Unsupported SIGNUP_RDVSP_URL protocol: ${url.protocol}`);
+    // Names and session cookies travel there: HTTPS only, plain HTTP just for a local mock.
+    const isLocalMock =
+      url.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+      process.env.NODE_ENV !== "production";
+    if (url.protocol !== "https:" && !isLocalMock) {
+      console.error("SIGNUP_RDVSP_URL must use https.");
       return null;
     }
     return url.toString();
@@ -202,22 +207,27 @@ async function fetchSlotsHtml(url: string, timeoutMs: number): Promise<string | 
   }
 }
 
+/** `complete` is false when a page failed to load: `html` then holds only the pages before it. */
 async function fetchSlotsPages(
   startUrl: string,
   initialTimeoutMs: number,
   now: Date,
-): Promise<string | null> {
+): Promise<{ html: string | null; complete: boolean }> {
   const visited = new Set<string>();
   const pages: string[] = [];
   const days = new Set<string>();
   let currentUrl = startUrl;
+  let complete = true;
 
   for (let page = 0; page < MAX_SLOT_PAGES; page++) {
     if (visited.has(currentUrl)) break;
     visited.add(currentUrl);
 
     const html = await fetchSlotsHtml(currentUrl, page === 0 ? initialTimeoutMs : 5000);
-    if (!html) break;
+    if (!html) {
+      complete = false;
+      break;
+    }
     pages.push(html);
 
     for (const slot of toSlots(html, currentUrl, now)) {
@@ -231,7 +241,7 @@ async function fetchSlotsPages(
     currentUrl = new URL(nextPath, currentUrl).toString();
   }
 
-  return pages.length > 0 ? pages.join("\n") : null;
+  return { html: pages.length > 0 ? pages.join("\n") : null, complete };
 }
 
 /**
@@ -252,9 +262,10 @@ export async function getRendezVousSlots(
     return toSlots(cacheEntry.value.toString("utf8"), url, now);
   }
 
-  const freshHtml = await fetchSlotsPages(url, cacheEntry ? 5000 : 10000, now);
+  const fresh = await fetchSlotsPages(url, cacheEntry ? 5000 : 10000, now);
+  const freshHtml = fresh.html;
 
-  if (freshHtml) {
+  if (freshHtml && fresh.complete) {
     try {
       await cache.set(cacheKey, Buffer.from(freshHtml, "utf8"));
     } catch (error) {
@@ -276,6 +287,12 @@ export async function getRendezVousSlots(
   if (cacheEntry) {
     console.warn("Using stale rendez-vous slots cache after a fetch failure.");
     return toSlots(cacheEntry.value.toString("utf8"), url, now);
+  }
+
+  if (freshHtml) {
+    // A later week failed to load: show what we have, without caching it as complete.
+    console.warn("Showing a partial rendez-vous slots list after a fetch failure.");
+    return toSlots(freshHtml, url, now);
   }
 
   return [];
@@ -310,9 +327,11 @@ export async function findRendezVousSlot(value: string): Promise<ParsedRendezVou
     const weekUrl = new URL(url);
     weekUrl.searchParams.set("date", dayKey);
     const html = await fetchSlotsHtml(weekUrl.toString(), 5000);
-    const fresh = html
-      ? toSlots(html, weekUrl.toString(), new Date()).find((slot) => slot.value === normalized)
-      : null;
+    // A failed fetch says nothing about the slot: only a week that loads can say it is gone.
+    if (!html) throw serviceError("Could not check the week of the requested rendez-vous slot.");
+    const fresh = toSlots(html, weekUrl.toString(), new Date()).find(
+      (slot) => slot.value === normalized,
+    );
     if (fresh) return fresh;
   }
 
@@ -348,8 +367,16 @@ async function request(
 
     jar.update(response.headers);
 
-    const text = await response.text();
     const locationHeader = response.headers.get("location");
+    // A redirect is read from its status and Location: its body is not needed, and a
+    // failure to read it must not discard an outcome that already happened (a booking).
+    const isRedirect = response.status >= 300 && response.status < 400 && Boolean(locationHeader);
+    let text = "";
+    if (isRedirect) {
+      await response.body?.cancel().catch(() => undefined);
+    } else {
+      text = await response.text();
+    }
     let location: URL | null = null;
     if (locationHeader) {
       try {
@@ -425,12 +452,13 @@ function extractCsrfToken(html: string): string | null {
   return null;
 }
 
-function findForm(
+function findForms(
   html: string,
   base: URL,
   actionIncludes: string,
-): { actionUrl: URL; innerHtml: string } | null {
+): Array<{ actionUrl: URL; innerHtml: string }> {
   const formRegex = /<form\b[^>]*>[\s\S]*?<\/form>/gi;
+  const forms: Array<{ actionUrl: URL; innerHtml: string }> = [];
   let match: RegExpExecArray | null;
 
   while ((match = formRegex.exec(html)) !== null) {
@@ -449,10 +477,18 @@ function findForm(
     if (actionUrl.origin !== base.origin) continue;
 
     const innerHtml = match[0].replace(/^<form\b[^>]*>/i, "").replace(/<\/form>$/i, "");
-    return { actionUrl, innerHtml };
+    forms.push({ actionUrl, innerHtml });
   }
 
-  return null;
+  return forms;
+}
+
+function findForm(
+  html: string,
+  base: URL,
+  actionIncludes: string,
+): { actionUrl: URL; innerHtml: string } | null {
+  return findForms(html, base, actionIncludes)[0] ?? null;
 }
 
 function extractHiddenInputs(formHtml: string): Array<[string, string]> {
@@ -653,6 +689,16 @@ async function runBookingConfirmation(
   }
 
   const wizardUrl = new URL(state.wizardUrl);
+
+  // A pending confirmation does not outlive the operator removing or replacing the setting.
+  const currentUrl = getRendezVousEnvUrl();
+  if (!currentUrl || new URL(currentUrl).origin !== wizardUrl.origin) {
+    throw new RendezVousError(
+      "expired",
+      "Votre demande de rendez-vous a expiré. Veuillez sélectionner à nouveau un créneau.",
+    );
+  }
+
   const base = new URL(wizardUrl.origin);
   const jar = new CookieJar(state.cookies);
   const email = state.email;
@@ -715,13 +761,18 @@ async function runBookingConfirmation(
     }
 
     const listCsrf = extractCsrfToken(listPage.text);
-    const selectionForm = findForm(
+    const selectionForms = findForms(
       listPage.text,
       base,
       "/users/sessions_by_code/choix_fiche_usager",
     );
+    const [selectionForm] = selectionForms;
     if (!listCsrf || !selectionForm) {
       throw serviceError("Missing fiche selection form or CSRF token.");
+    }
+    // The code proves access to the mailbox, not which profile the visitor means: do not guess.
+    if (selectionForms.length > 1) {
+      throw serviceError("Several fiches usagers for this email: not choosing one automatically.");
     }
 
     const userId = extractHiddenInputs(selectionForm.innerHtml).find(

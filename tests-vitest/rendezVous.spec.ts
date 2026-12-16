@@ -14,7 +14,7 @@ import {
   RendezVousError,
   startRendezVousBooking,
 } from "@/lib/rdvsp/server";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const cacheState = vi.hoisted(() => ({
   store: new Map<string, { value: Buffer; created_at: Date }>(),
@@ -504,7 +504,35 @@ test("returns an expired error when the booking token is unknown", async () => {
   expect(calls).toHaveLength(0);
 });
 
-test("selects the matching fiche when several exist for the email", async () => {
+test("stops for the team when several fiches exist for the email, without choosing one", async () => {
+  const token = "c".repeat(64);
+  seedBookingState(token);
+
+  const form = (userId: string) => `
+    <form action="/users/sessions_by_code/choix_fiche_usager" method="post">
+      <input type="hidden" name="authenticity_token" value="ignored" />
+      <input type="hidden" name="user_id" value="${userId}" />
+    </form>`;
+  queue.push(
+    { respond: () => htmlResponse(metaHtml("csrf-code")) },
+    { respond: () => redirectResponse("/users/sessions_by_code/liste_fiches_usagers") },
+    {
+      respond: () =>
+        htmlResponse(
+          `<html><head><meta name="csrf-token" content="csrf-list"></head><body>${form("17")}${form("18")}</body></html>`,
+        ),
+    },
+  );
+
+  await expect(confirmRendezVousBooking({ token, code: "123456" })).rejects.toMatchObject({
+    code: "manual",
+    booking: { email: "alice@commune.fr", slotLabel: SLOT_LABEL },
+  });
+  expect(calls).toHaveLength(3);
+  expect(queue).toHaveLength(0);
+});
+
+test("selects the fiche when only one exists for the email", async () => {
   const token = "c".repeat(64);
   seedBookingState(token);
 
@@ -544,10 +572,6 @@ test("selects the matching fiche when several exist for the email", async () => 
               <form action="/users/sessions_by_code/choix_fiche_usager" method="post">
                 <input type="hidden" name="authenticity_token" value="ignored" />
                 <input type="hidden" name="user_id" value="17" />
-              </form>
-              <form action="/users/sessions_by_code/choix_fiche_usager" method="post">
-                <input type="hidden" name="authenticity_token" value="ignored" />
-                <input type="hidden" name="user_id" value="18" />
               </form>
             </body>
           </html>`,
@@ -711,4 +735,122 @@ test("starting a booking purges the expired booking states", async () => {
 
   expect(cacheState.store.has(`rendezVous:booking:${"e".repeat(64)}`)).toBe(false);
   expect(cacheState.store.has(`rendezVous:booking:${"f".repeat(64)}`)).toBe(true);
+});
+
+test("a failed week lookup is a service error, not a vanished slot", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  seedSlotCache();
+  queue.push({ respond: () => new Response("down", { status: 503 }) });
+
+  await expect(findRendezVousSlot("2027-02-01 10:00:00 +0100")).rejects.toMatchObject({
+    code: "service",
+  });
+  expect(cacheState.store.has(SLOT_CACHE_KEY)).toBe(true);
+});
+
+describe("when a later week page fails to load", () => {
+  const now = new Date("2026-12-15T10:00:00Z");
+  const page1 = `
+    <a href="/users/rdv_wizard_step/new?motif_id=42&amp;starts_at=2027-01-04+10%3A00%3A00+%2B0100">10:00</a>
+    <a aria-label="semaine suivante" href="/prendre_rdv?date=2027-01-11">sem. prochaine</a>
+  `;
+
+  test("keeps the older cached listing instead of storing a partial one", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    seedSlotCache();
+    cacheState.store.get(SLOT_CACHE_KEY)!.created_at = new Date(Date.now() - 3600 * 1000);
+    queue.push(
+      { respond: () => htmlResponse(page1) },
+      { respond: () => new Response("down", { status: 503 }) },
+    );
+
+    const slots = await getRendezVousSlots(false, now);
+
+    expect(slots.map(({ value }) => value)).toEqual([
+      "2026-12-15 14:30:00 +0100",
+      "2026-12-16 09:00:00 +0100",
+    ]);
+    expect(cacheState.store.get(SLOT_CACHE_KEY)?.value.toString()).toBe(SLOTS_HTML);
+  });
+
+  test("shows the partial listing without caching it when nothing was cached", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    queue.push(
+      { respond: () => htmlResponse(page1) },
+      { respond: () => new Response("down", { status: 503 }) },
+    );
+
+    const slots = await getRendezVousSlots(true, now);
+
+    expect(slots.map(({ value }) => value)).toEqual(["2027-01-04 10:00:00 +0100"]);
+    expect(cacheState.store.has(SLOT_CACHE_KEY)).toBe(false);
+  });
+});
+
+test("a booking redirect counts even when its body cannot be read", async () => {
+  const token = "9".repeat(64);
+  seedBookingState(token);
+  const brokenBody = () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(new Error("connection reset"));
+        },
+      }),
+      { status: 302, headers: { Location: "/users/rdvs/789" } },
+    );
+  queue.push(
+    { respond: () => htmlResponse(metaHtml("csrf-code")) },
+    { respond: () => redirectResponse(WIZARD_PATH) },
+    { respond: () => htmlResponse(WIZARD_HTML) },
+    { respond: brokenBody },
+  );
+
+  const confirmed = await confirmRendezVousBooking({ token, code: "123456" });
+
+  expect(confirmed.slotLabel).toBe(SLOT_LABEL);
+  expect(cacheState.store.has(`rendezVous:booking:${token}`)).toBe(false);
+});
+
+describe("SIGNUP_RDVSP_URL protocol", () => {
+  test("refuses plain HTTP to a remote host", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    process.env.SIGNUP_RDVSP_URL = BOOKING_URL.replace("https:", "http:");
+
+    await expect(getRendezVousSlots(true)).resolves.toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
+  test("accepts plain HTTP to a local mock outside production", async () => {
+    process.env.SIGNUP_RDVSP_URL = "http://localhost:9104/prendre_rdv";
+    queue.push({ respond: () => htmlResponse(SLOTS_HTML) });
+
+    await getRendezVousSlots(true, new Date("2026-12-15T10:00:00Z"));
+
+    expect(calls).toHaveLength(1);
+  });
+});
+
+test("a pending confirmation stops when the operator removes the setting", async () => {
+  const token = "8".repeat(64);
+  seedBookingState(token);
+  delete process.env.SIGNUP_RDVSP_URL;
+
+  await expect(confirmRendezVousBooking({ token, code: "123456" })).rejects.toMatchObject({
+    code: "expired",
+  });
+  expect(calls).toHaveLength(0);
+});
+
+test("a pending confirmation stops when the setting points to another origin", async () => {
+  const token = "7".repeat(64);
+  seedBookingState(token);
+  process.env.SIGNUP_RDVSP_URL = "https://rdv.other.example/prendre_rdv";
+
+  await expect(confirmRendezVousBooking({ token, code: "123456" })).rejects.toMatchObject({
+    code: "expired",
+  });
+  expect(calls).toHaveLength(0);
 });

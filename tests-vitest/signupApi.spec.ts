@@ -372,13 +372,35 @@ describe("webinaire", () => {
 });
 
 describe("manual follow-up", () => {
-  test("does not fail the signup when the follow-up notification fails", async () => {
+  test("does not fail the signup when the follow-up notification fails, and reports it", async () => {
     mocks.addWebinaireAttendee.mockRejectedValue(new WebinaireCalDavError("service", "boom"));
     mocks.postToMessages
       .mockResolvedValueOnce({ ok: true, status: 200 })
       .mockRejectedValueOnce(new TypeError("fetch failed"));
 
     expect((await call({ webinaire: "web-1" })).status).toBe(201);
+    expect(mocks.captureMessage).toHaveBeenCalledWith(
+      "Manual follow-up not delivered to the Messages API",
+      expect.objectContaining({ level: "error" }),
+    );
+  });
+
+  test("reports a refused follow-up notification too", async () => {
+    mocks.addWebinaireAttendee.mockRejectedValue(new WebinaireCalDavError("service", "boom"));
+    mocks.postToMessages
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValueOnce({ ok: false, status: 503 });
+
+    expect((await call({ webinaire: "web-1" })).status).toBe(201);
+    expect(mocks.captureMessage).toHaveBeenCalledTimes(1);
+  });
+
+  test("reports nothing when the follow-up is delivered", async () => {
+    mocks.addWebinaireAttendee.mockRejectedValue(new WebinaireCalDavError("service", "boom"));
+
+    await call({ webinaire: "web-1" });
+
+    expect(mocks.captureMessage).not.toHaveBeenCalled();
   });
 
   test("still asks for the code when only the webinaire step failed", async () => {

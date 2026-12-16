@@ -173,6 +173,56 @@ describe("addAttendeeToIcs", () => {
       WebinaireCalDavError,
     );
   });
+
+  test("treats a cancelled session as unavailable, even for a guest already on it", () => {
+    const cancelled = ICS.replace("SUMMARY:Webinaire", "STATUS:CANCELLED\r\nSUMMARY:Webinaire");
+
+    for (const email of ["new@example.com", "existing@example.com"]) {
+      expect(() => addAttendeeToIcs(cancelled, "webinaire-1", email)).toThrowError(
+        expect.objectContaining({ code: "unavailable" }),
+      );
+    }
+  });
+
+  test.each([
+    ["john%41@example.com", "john%2541@example.com"],
+    ["a?b@example.com", "a%3Fb@example.com"],
+    ["a#b@example.com", "a%23b@example.com"],
+    ["first.last+tag@example.com", "first.last+tag@example.com"],
+  ])("writes %s as a URI that decodes back to it", (email, written) => {
+    const first = addAttendeeToIcs(ICS, "webinaire-1", email);
+
+    expect(unfold(first.ics)).toContain(
+      `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${written}`,
+    );
+    expect(addAttendeeToIcs(first.ics, "webinaire-1", email).added).toBe(false);
+  });
+});
+
+describe("CalDAV URL protocol", () => {
+  test("refuses plain HTTP to a remote host, before any credentials are sent", async () => {
+    vi.stubEnv("WEBINAIRES_CALDAV_URL", "http://cal.example.test/caldav/webinaires/");
+    vi.stubGlobal("fetch", vi.fn());
+
+    expect(isWebinaireCalDavConfigured()).toBe(false);
+    await expect(
+      addWebinaireAttendee({ uid: "webinaire-1", email: "new@example.com" }),
+    ).rejects.toMatchObject({ code: "service" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test("accepts plain HTTP to a local mock outside production", () => {
+    vi.stubEnv("WEBINAIRES_CALDAV_URL", "http://localhost:9103/cal/");
+
+    expect(isWebinaireCalDavConfigured()).toBe(true);
+  });
+
+  test("refuses even a local plain HTTP URL in production", () => {
+    vi.stubEnv("WEBINAIRES_CALDAV_URL", "http://localhost:9103/cal/");
+    vi.stubEnv("NODE_ENV", "production");
+
+    expect(isWebinaireCalDavConfigured()).toBe(false);
+  });
 });
 
 describe("fetchUpcomingWebinaireIcs", () => {

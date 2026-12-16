@@ -372,18 +372,28 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
     }
 
     if (manualFollowUps.length > 0) {
-      // Best effort: the first notification already reached the team.
+      // The first notification already reached the team, so the visitor's answer does not
+      // depend on this one. If it is not delivered, Sentry still holds the task.
       if (messagesConfigured) {
+        let delivered = false;
         try {
-          await postToMessages(
+          const response = await postToMessages(
             email,
             [
               `Action manuelle requise pour l'inscription de ${recordToAdd.Mail}:`,
               ...manualFollowUps,
             ].join("\n"),
           );
+          delivered = response.ok;
         } catch (error) {
           console.error("Failed to post the manual follow-up to Messages API:", error);
+        }
+        if (!delivered) {
+          Sentry.captureMessage("Manual follow-up not delivered to the Messages API", {
+            level: "error",
+            extra: { email, manualFollowUps },
+            tags: { api_route: "/api/communes/signup", target: "messages" },
+          });
         }
       }
       // With a started booking the user still has to enter the code below.

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   postToMessages: vi.fn(),
   isMessagesConfigured: vi.fn(),
   captureException: vi.fn(),
+  captureMessage: vi.fn(),
 }));
 
 vi.mock("@/lib/cache", () => ({ cache: {}, isExpired: () => false }));
@@ -21,7 +22,10 @@ vi.mock("@/lib/rdvsp/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/rdvsp/server")>()),
   confirmRendezVousBooking: mocks.confirmRendezVousBooking,
 }));
-vi.mock("@sentry/nextjs", () => ({ captureException: mocks.captureException }));
+vi.mock("@sentry/nextjs", () => ({
+  captureException: mocks.captureException,
+  captureMessage: mocks.captureMessage,
+}));
 
 const TOKEN = "a".repeat(64);
 let ipCounter = 0;
@@ -161,11 +165,31 @@ describe("booking that fails after the code is accepted", () => {
     expect(text).toContain("alice@commune.fr");
   });
 
-  test("still succeeds when the team notification fails", async () => {
+  test("still succeeds when the team notification fails, and reports that it was not delivered", async () => {
     mocks.confirmRendezVousBooking.mockRejectedValue(manualError());
     mocks.postToMessages.mockRejectedValue(new TypeError("fetch failed"));
 
     expect((await call()).status).toBe(200);
+    expect(mocks.captureMessage).toHaveBeenCalledWith(
+      "Manual follow-up not delivered to the Messages API",
+      expect.objectContaining({ level: "error" }),
+    );
+  });
+
+  test("reports a refused notification too, not only a thrown one", async () => {
+    mocks.confirmRendezVousBooking.mockRejectedValue(manualError());
+    mocks.postToMessages.mockResolvedValue({ ok: false, status: 500 });
+
+    expect((await call()).status).toBe(200);
+    expect(mocks.captureMessage).toHaveBeenCalledTimes(1);
+  });
+
+  test("does not report anything when the notification is delivered", async () => {
+    mocks.confirmRendezVousBooking.mockRejectedValue(manualError());
+
+    await call();
+
+    expect(mocks.captureMessage).not.toHaveBeenCalled();
   });
 
   test("still succeeds when Messages is not configured", async () => {

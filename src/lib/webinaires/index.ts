@@ -48,21 +48,29 @@ export function parseIcsEvents(icsList: string[]): Webinaire[] {
     }
   }
 
-  // Then drop cancelled events and events that describe the same session under
-  // a different UID (the feed carries a few duplicates).
-  const seen = new Set<string>();
-  const unique: Webinaire[] = [];
+  // Then drop the cancelled ones. Every UID stays, so a signup can find the one it was given.
+  const webinaires: Webinaire[] = [];
   for (const event of byUid.values()) {
     if (event.status === "CANCELLED") continue;
     const webinaire = toWebinaire(event);
-    if (!webinaire) continue;
-    const key = eventKey(webinaire);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    unique.push(webinaire);
+    if (webinaire) webinaires.push(webinaire);
   }
 
-  return unique;
+  return webinaires;
+}
+
+/**
+ * One choice per session: the same session under several UIDs is listed once. The UID kept
+ * does not depend on the order the calendar answered in.
+ */
+export function dedupeSessions(webinaires: Webinaire[]): Webinaire[] {
+  const byKey = new Map<string, Webinaire>();
+  for (const webinaire of webinaires) {
+    const key = eventKey(webinaire);
+    const kept = byKey.get(key);
+    if (!kept || webinaire.uid < kept.uid) byKey.set(key, webinaire);
+  }
+  return [...byKey.values()];
 }
 
 export function selectUpcomingWebinaires(

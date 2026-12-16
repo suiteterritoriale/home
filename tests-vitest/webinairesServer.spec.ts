@@ -164,17 +164,28 @@ describe("getUpcomingWebinaires", () => {
     expect(webinaires.map(({ uid }) => uid)).toEqual(["web-1", "web-2"]);
   });
 
-  test("shows at most 4 webinaires but keeps all of them in the cache", async () => {
+  test("returns every upcoming webinaire, the display limit applies to the slots", async () => {
     mocks.fetchUpcomingWebinaireIcs.mockResolvedValue(
       [1, 2, 3, 4, 5, 6].map((day) => event(`web-${day}`, `2027010${day}T090000Z`)),
     );
 
-    expect(await getUpcomingWebinaires(false, NOW)).toHaveLength(4);
-    expect(await getUpcomingWebinaires(false, NOW, Number.MAX_SAFE_INTEGER)).toHaveLength(6);
+    expect(await getUpcomingWebinaires(false, NOW)).toHaveLength(6);
+    expect(await getUpcomingWebinaireSlots(false, NOW)).toHaveLength(4);
   });
 });
 
 describe("getUpcomingWebinaireSlots", () => {
+  test("lists a session once even when the calendar holds it under two UIDs", async () => {
+    mocks.fetchUpcomingWebinaireIcs.mockResolvedValue([
+      event("web-b", "20270105T090000Z"),
+      event("web-a", "20270105T090000Z", ["SUMMARY:Webinaire web-b"]),
+    ]);
+
+    const slots = await getUpcomingWebinaireSlots(false, NOW);
+
+    expect(slots).toHaveLength(1);
+  });
+
   test("formats the slots in Paris time", async () => {
     await expect(getUpcomingWebinaireSlots(false, NOW)).resolves.toEqual([
       { value: "web-1", label: "05/01/2027 à 10h" },
@@ -229,5 +240,45 @@ describe("findUpcomingWebinaire", () => {
     mocks.fetchUpcomingWebinaireIcs.mockResolvedValue([event("web-2", "20270202T090000Z")]);
 
     await expect(findUpcomingWebinaire("web-9", NOW)).resolves.toBeNull();
+  });
+
+  test("finds the UID of a duplicate session that is not listed on the form", async () => {
+    mocks.fetchUpcomingWebinaireIcs.mockResolvedValue([
+      event("web-b", "20270105T090000Z"),
+      event("web-a", "20270105T090000Z", ["SUMMARY:Webinaire web-b"]),
+    ]);
+
+    expect((await getUpcomingWebinaireSlots(false, NOW)).map(({ value }) => value)).toEqual([
+      "web-a",
+    ]);
+    expect((await findUpcomingWebinaire("web-b", NOW))?.uid).toBe("web-b");
+  });
+
+  test("throws, instead of reporting an absence, when the calendar cannot answer", async () => {
+    mocks.fetchUpcomingWebinaireIcs.mockRejectedValue(new Error("calendar down"));
+
+    await expect(findUpcomingWebinaire("web-1", NOW)).rejects.toThrow();
+  });
+
+  test("throws when the refresh for an unknown webinaire fails", async () => {
+    await getUpcomingWebinaires(false, NOW);
+    mocks.fetchUpcomingWebinaireIcs.mockRejectedValue(new Error("calendar down"));
+
+    await expect(findUpcomingWebinaire("unknown", NOW)).rejects.toThrow();
+  });
+
+  test("still answers from a stale cache when the calendar is down", async () => {
+    await getUpcomingWebinaires(false, NOW);
+    mocks.store.get(CACHE_KEY)!.created_at = new Date(Date.now() - 2 * 3600 * 1000);
+    mocks.fetchUpcomingWebinaireIcs.mockRejectedValue(new Error("calendar down"));
+
+    expect((await findUpcomingWebinaire("web-2", NOW))?.uid).toBe("web-2");
+  });
+
+  test("returns null without a request when the calendar is not configured", async () => {
+    mocks.isWebinaireCalDavConfigured.mockReturnValue(false);
+
+    await expect(findUpcomingWebinaire("web-1", NOW)).resolves.toBeNull();
+    expect(mocks.fetchUpcomingWebinaireIcs).not.toHaveBeenCalled();
   });
 });

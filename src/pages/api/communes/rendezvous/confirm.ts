@@ -99,13 +99,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
         tags: { api_route: "/api/communes/rendezvous/confirm" },
       });
       if (isMessagesConfigured()) {
+        let delivered = false;
         try {
-          await postToMessages(
+          const response = await postToMessages(
             error.booking.email,
             `Action manuelle requise: le rendez-vous du ${error.booking.slotLabel} n'a pas pu être réservé automatiquement pour ${error.booking.email}. Le code de connexion a été validé, la réservation est à faire à la main sur RDV Service Public.`,
           );
+          delivered = response.ok;
         } catch (messagesError) {
           console.error("Failed to post the manual follow-up to Messages API:", messagesError);
+        }
+        if (!delivered) {
+          Sentry.captureMessage("Manual follow-up not delivered to the Messages API", {
+            level: "error",
+            extra: { booking: error.booking },
+            tags: { api_route: "/api/communes/rendezvous/confirm", target: "messages" },
+          });
         }
       }
       return res.status(200).json({ success: true, manual: true, message: error.message });

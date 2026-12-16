@@ -77,6 +77,11 @@ envoyé par email, puis création du rendez-vous.
   jusqu'à 6 jours de créneaux, au plus 4 pages.
 - Cache Postgres de 5 minutes. Si RDV Service Public ne répond pas, la dernière copie est servie.
   Sans copie, la section disparaît et le formulaire retombe sur le webinaire ou « Votre demande ».
+  Si une semaine après la première ne charge pas, la liste incomplète n'est pas mise en cache : on
+  garde l'ancienne copie, ou on affiche ce qui a été lu.
+- Quand le visiteur envoie un créneau absent du cache, le serveur interroge la semaine de ce
+  créneau. Si cette page ne répond pas, l'inscription est enregistrée avec une tâche manuelle : une
+  panne n'est pas présentée comme « créneau pris ».
 - Une page qui ne donne aucun créneau envoie un message Sentry (« No rendez-vous slot found… »).
   Une absence de disponibilité et un changement de mise en page se ressemblent : l'alerte est parfois
   un faux positif.
@@ -94,13 +99,17 @@ envoyé par email, puis création du rendez-vous.
 **Étape 2, confirmation** (`confirm.ts` puis `confirmRendezVousBooking`)
 
 1. Le visiteur saisit le code à 6 chiffres. Le serveur rejoue la session sauvegardée : validation du
-   code, choix de la fiche usager si plusieurs existent, page d'assistant de réservation.
+   code, fiche usager, page d'assistant de réservation. Si l'adresse a plusieurs fiches usager, le
+   serveur ne devine pas laquelle est la bonne : la réservation passe en tâche manuelle.
 2. Il envoie le formulaire de l'assistant avec les champs cachés de la page, le nom et le prénom, le
    téléphone de la collectivité (s'il existe) et `notify_by_sms=0` (jamais de SMS : ce sont des
    lignes fixes), `notify_by_email=1`.
 3. Succès : redirection vers `/users/rdvs/…`. L'état est supprimé et le cache des créneaux vidé.
 
 Toutes les redirections sont refusées si elles sortent de l'origine de `SIGNUP_RDVSP_URL`.
+`SIGNUP_RDVSP_URL` doit être en HTTPS (le HTTP n'est accepté que vers `localhost`, hors production,
+pour un serveur factice). Une confirmation en attente s'arrête si l'opérateur vide ou change cette
+variable.
 
 ### Webinaire (calendrier CalDAV)
 
@@ -115,6 +124,13 @@ Le calendrier des webinaires est lu et écrit par CalDAV, avec le même compte
   cache ne garde que `uid`, titre et dates : jamais les données du calendrier, qui contiennent les
   adresses des invités.
 - 4 webinaires au plus sont affichés. Les heures sont affichées à l'heure de Paris.
+- Une même séance sous plusieurs `UID` n'est affichée qu'une fois (l'`UID` gardé ne dépend pas de
+  l'ordre des réponses), mais tous les `UID` restent acceptés à l'inscription.
+- Une séance annulée (`STATUS:CANCELLED`) n'est ni affichée ni acceptée à l'inscription.
+- `WEBINAIRES_CALDAV_URL` doit être en HTTPS (même exception pour `localhost` hors production).
+- Si le calendrier ne répond pas au moment de vérifier le webinaire choisi, et qu'aucune copie n'est
+  en cache, l'inscription est enregistrée avec une tâche manuelle : ce n'est pas présenté comme
+  « webinaire disparu ».
 
 **Inscription** (`addWebinaireAttendee`)
 
@@ -132,7 +148,7 @@ l'événement soit le compte du calendrier. Sinon l'ajout réussit mais aucune i
 
 **Pourquoi masquer les invités ?** Sans cela, chaque invité reçoit les adresses de tous les autres.
 La propriété `X-JMAP-HIDE-ATTENDEES` (suiteterritoriale/calendars, PR 235) fait que chaque message
-ne liste que l'invité, l'organisateur et les salles. Elle est ignorée par un serveur plus ancien.
+ne liste que l'invité, l'organisateur et les salles.
 
 ## Étapes de l'API d'inscription
 
@@ -168,7 +184,8 @@ Chaque inscription est envoyée à l'équipe par la Messages API de La Suite : `
   une erreur 5xx. Pas de nouvel essai pour une erreur 4xx.
 - **Tâche manuelle** : si la réservation ou le calendrier échoue, un second message « Action
   manuelle requise pour l'inscription de … » précise quoi faire. Il en va de même si la réservation
-  échoue après la validation du code.
+  échoue après la validation du code. Si ce second message n'est pas livré, un message Sentry le
+  signale (« Manual follow-up not delivered… ») : la tâche reste dans Sentry.
 - **Sans configuration** : en développement, l'étape est ignorée. Ailleurs, l'inscription échoue
   avec un message Sentry.
 

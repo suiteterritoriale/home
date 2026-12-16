@@ -61,6 +61,14 @@ export default function ContactForm(props: PageProps) {
   } | null>(null);
   const [confirmedSlotLabel, setConfirmedSlotLabel] = useState<string | null>(null);
   const [selectedOperatorId, setSelectedOperatorId] = useState<string | null>(operatorId);
+  // Kept in state: when the slots disappear (refresh after a taken slot), the section changes
+  // and these fields are rendered again, they must not lose what the visitor entered.
+  const [precisions, setPrecisions] = useState("");
+  const [uncheckedServices, setUncheckedServices] = useState<number[]>([]);
+  const toggleService = (id: number) =>
+    setUncheckedServices((prev) =>
+      prev.includes(id) ? prev.filter((other) => other !== id) : [...prev, id],
+    );
 
   let currentPageBreadcrumbs = [
     {
@@ -343,6 +351,8 @@ export default function ContactForm(props: PageProps) {
                 iconPosition="left"
                 iconId="fr-icon-arrow-left-line"
                 nativeButtonProps={{
+                  // While a confirmation is running, the booking it belongs to must stay pending.
+                  disabled: isConfirming,
                   onClick: () => {
                     setPendingBooking(null);
                     setSubmitStatus(null);
@@ -627,7 +637,8 @@ export default function ContactForm(props: PageProps) {
                             nativeInputProps: {
                               name: "services",
                               value: String(s.id),
-                              defaultChecked: true,
+                              checked: !uncheckedServices.includes(s.id),
+                              onChange: () => toggleService(s.id),
                             },
                           }))}
                         />
@@ -651,6 +662,8 @@ export default function ContactForm(props: PageProps) {
                         nativeTextAreaProps={{
                           name: "precisions",
                           required: false,
+                          value: precisions,
+                          onChange: (event) => setPrecisions(event.target.value),
                           style: {
                             minHeight: "96px",
                             minWidth: "100%",
@@ -770,7 +783,8 @@ export default function ContactForm(props: PageProps) {
                             nativeInputProps: {
                               name: "services",
                               value: String(s.id),
-                              defaultChecked: true,
+                              checked: !uncheckedServices.includes(s.id),
+                              onChange: () => toggleService(s.id),
                             },
                           }))}
                         />
@@ -791,6 +805,8 @@ export default function ContactForm(props: PageProps) {
                         nativeTextAreaProps={{
                           name: "precisions",
                           required: false,
+                          value: precisions,
+                          onChange: (event) => setPrecisions(event.target.value),
                           style: {
                             minHeight: "96px",
                             minWidth: "100%",

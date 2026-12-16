@@ -60,7 +60,12 @@ function readConfig(): CalDavConfig | null {
 
   try {
     const calendarUrl = new URL(rawUrl);
-    if (calendarUrl.protocol !== "https:" && calendarUrl.protocol !== "http:") return null;
+    // The credentials are sent with every request: HTTPS only, plain HTTP just for a local mock.
+    const isLocalMock =
+      calendarUrl.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(calendarUrl.hostname) &&
+      process.env.NODE_ENV !== "production";
+    if (calendarUrl.protocol !== "https:" && !isLocalMock) return null;
     if (!calendarUrl.pathname.endsWith("/")) calendarUrl.pathname += "/";
     return { calendarUrl, username, password };
   } catch {
@@ -229,6 +234,8 @@ export function addAttendeeToIcs(
     event.uid === normalizedUid ? [{ event, index }] : [],
   );
   if (targets.length === 0) throw unavailableError();
+  // A cancelled session is gone: do not invite anyone to it.
+  if (targets.every(({ event }) => event.status === "CANCELLED")) throw unavailableError();
 
   if (targets.every(({ event }) => hasAttendee(event, lookupEmail))) {
     return { ics, added: false };
@@ -247,9 +254,12 @@ export function addAttendeeToIcs(
   for (const { event, index } of [...targets].reverse()) {
     const inserted: string[] = [];
     if (!hasAttendee(event, lookupEmail)) {
+      // A URI: characters with a meaning in it are escaped, so that decoding it once gives
+      // back the submitted address (ordinary addresses are unchanged).
+      const uriAddress = normalizedEmail.replace(/[%?#]/g, (c) => encodeURIComponent(c));
       inserted.push(
         foldIcsLine(
-          `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${normalizedEmail}`,
+          `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${uriAddress}`,
         ),
       );
     }

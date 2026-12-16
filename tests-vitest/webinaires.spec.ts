@@ -1,4 +1,5 @@
 import {
+  dedupeSessions,
   findWebinaireBySelection,
   formatWebinaireSlot,
   parseIcsEvents,
@@ -67,21 +68,45 @@ const ICS = [
   "END:VCALENDAR",
 ].join("\r\n");
 
-test("parses, dedupes and sorts upcoming webinaires", () => {
+test("parses and sorts upcoming webinaires, keeping every UID", () => {
   const now = new Date("2026-12-14T00:00:00Z");
-  const upcoming = selectUpcomingWebinaires(parseIcsEvents([ICS]), now, 4);
+  const upcoming = selectUpcomingWebinaires(parseIcsEvents([ICS]), now, 10);
 
-  expect(upcoming.map((webinaire) => webinaire.title)).toEqual([
-    "Webinaire embarquement La Suite territoriale",
-    "Webinaire embarquement La Suite territoriale",
-    "Webinaire embarquement La Suite territoriale",
+  expect(upcoming.map((webinaire) => webinaire.uid).sort()).toEqual([
+    "future-1",
+    "future-1-copy",
+    "future-2",
+    "future-utc",
   ]);
+  expect(upcoming.map(formatWebinaireSlot).map((slot) => slot.label)).toEqual([
+    "05/01/2027 à 10h",
+    "05/01/2027 à 10h",
+    "02/02/2027 à 10h30",
+    "02/03/2027 à 10h",
+  ]);
+});
 
-  expect(upcoming.map(formatWebinaireSlot)).toEqual([
-    { value: "future-1", label: "05/01/2027 à 10h" },
-    { value: "future-2", label: "02/02/2027 à 10h30" },
-    { value: "future-utc", label: "02/03/2027 à 10h" },
-  ]);
+test("lists a session once, with a UID that does not depend on the calendar's order", () => {
+  const now = new Date("2026-12-14T00:00:00Z");
+  const webinaires = parseIcsEvents([ICS]);
+
+  for (const ordered of [webinaires, [...webinaires].reverse()]) {
+    const slots = selectUpcomingWebinaires(dedupeSessions(ordered), now, 4).map(
+      formatWebinaireSlot,
+    );
+
+    expect(slots).toEqual([
+      { value: "future-1", label: "05/01/2027 à 10h" },
+      { value: "future-2", label: "02/02/2027 à 10h30" },
+      { value: "future-utc", label: "02/03/2027 à 10h" },
+    ]);
+  }
+});
+
+test("still finds the UID of a duplicate that is not listed", () => {
+  const webinaires = parseIcsEvents([ICS]);
+
+  expect(findWebinaireBySelection(webinaires, "future-1-copy")?.uid).toBe("future-1-copy");
 });
 
 test("finds a webinaire by uid only", () => {
