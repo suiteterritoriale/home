@@ -40,7 +40,7 @@ export default function ContactForm(props: PageProps) {
   // When there is nothing to offer, the regular "Votre demande" block is shown.
   const showRendezVousIndividuel =
     perimetreOperators.length === 0 &&
-    hasRendezVousCriteria(commune.rcpnt) &&
+    hasRendezVousCriteria(commune.rcpnt, commune.email_official) &&
     rendezVousSlots.length > 0;
   const showRendezVous =
     showRendezVousIndividuel || (perimetreOperators.length === 0 && webinaires.length > 0);
@@ -944,7 +944,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
   let webinaires: WebinaireSlot[] = [];
   let rendezVousSlots: RendezVousSlot[] = [];
   if (!hasPerimetreOperator) {
-    if (hasRendezVousCriteria(commune.rcpnt)) {
+    if (hasRendezVousCriteria(commune.rcpnt, commune.email_official)) {
       try {
         const slots = await getRendezVousSlots();
         rendezVousSlots = slots.map(({ value, label }) => ({ value, label }));

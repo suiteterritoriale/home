@@ -193,7 +193,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
 
     if (selectedRendezVousSlot) {
       const hasPerimetreOperator = (commune.operators || []).some((op) => op.isPerimetre);
-      if (hasPerimetreOperator || !hasRendezVousCriteria(commune.rcpnt)) {
+      if (hasPerimetreOperator || !hasRendezVousCriteria(commune.rcpnt, commune.email_official)) {
         return res.status(400).json({
           success: false,
           message:

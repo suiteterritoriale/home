@@ -65,7 +65,7 @@ const COMMUNE = {
   type: "commune",
   zipcode: "01500",
   phone: "0102030405",
-  rcpnt: ["1.1"],
+  rcpnt: ["1.1", "1.2"],
   operators: [],
 };
 

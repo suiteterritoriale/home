@@ -148,8 +148,14 @@ export function groupRendezVousSlotsByDay(
   return days;
 }
 
-export function hasRendezVousCriteria(rcpnt: string[] | null | undefined): boolean {
-  return Boolean(rcpnt?.includes("1.1") || rcpnt?.includes("2.2"));
+// Rendez-vous individuel if (1.1 AND 1.2) OR (2.2 AND email not ending with .com).
+export function hasRendezVousCriteria(
+  rcpnt: string[] | null | undefined,
+  emailOfficial: string | null | undefined,
+): boolean {
+  if (rcpnt?.includes("1.1") && rcpnt.includes("1.2")) return true;
+  const isDotCom = (emailOfficial ?? "").trim().toLowerCase().endsWith(".com");
+  return Boolean(rcpnt?.includes("2.2")) && !isDotCom;
 }
 
 export function parseRendezVousNextPagePath(html: string, baseUrl: string): string | null {

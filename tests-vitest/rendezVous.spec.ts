@@ -161,11 +161,15 @@ function seedBookingState(token: string): void {
 }
 
 test("checks the RPNT criteria for one-to-one rendez-vous", () => {
-  expect(hasRendezVousCriteria(["1.1"])).toBe(true);
-  expect(hasRendezVousCriteria(["2.2"])).toBe(true);
-  expect(hasRendezVousCriteria(["1.2", "3.0"])).toBe(false);
-  expect(hasRendezVousCriteria([])).toBe(false);
-  expect(hasRendezVousCriteria(null)).toBe(false);
+  expect(hasRendezVousCriteria(["1.1", "1.2"], "a@mairie.com")).toBe(true);
+  expect(hasRendezVousCriteria(["1.1"], "a@mairie.fr")).toBe(false);
+  expect(hasRendezVousCriteria(["1.2"], "a@mairie.fr")).toBe(false);
+  expect(hasRendezVousCriteria(["2.2"], "a@mairie.fr")).toBe(true);
+  expect(hasRendezVousCriteria(["2.2"], null)).toBe(true);
+  expect(hasRendezVousCriteria(["2.2"], "a@mairie.COM")).toBe(false);
+  expect(hasRendezVousCriteria(["1.2", "3.0"], "a@mairie.fr")).toBe(false);
+  expect(hasRendezVousCriteria([], "a@mairie.fr")).toBe(false);
+  expect(hasRendezVousCriteria(null, null)).toBe(false);
   expect(NO_SLOT_VALUE).toBe("Aucun créneau ne me convient");
 });
 

@@ -43,7 +43,7 @@ Le formulaire propose un seul de ces blocs, selon la collectivité (`contact.tsx
 | Condition                                                                              | Bloc affiché                                     |
 | -------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | Au moins un opérateur avec `isPerimetre` couvre la collectivité                        | Structure de mutualisation (OPSN)                |
-| Pas d'opérateur de périmètre, critère RPNT `1.1` ou `2.2`, et au moins un créneau      | Rendez-vous individuel (RDV Service Public)      |
+| Pas d'opérateur de périmètre, RPNT (`1.1` ET `1.2`) OU (`2.2` ET email ne finissant pas par `.com`), et au moins un créneau | Rendez-vous individuel (RDV Service Public) |
 | Pas d'opérateur de périmètre, pas de créneau disponible, au moins un webinaire à venir | Webinaire de présentation                        |
 | Aucun des cas ci-dessus                                                                | « Votre demande » (précisions et services seuls) |
 
