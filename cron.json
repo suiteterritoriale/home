@@ -16,7 +16,7 @@
       "command": "0 */1 * * * make -k cms-refresh webinaires-refresh"
     },
     {
-      "command": "*/5 * * * * make rdv-refresh"
+      "command": "*/10 * * * * make rdv-refresh"
     }
   ]
 }
