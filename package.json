@@ -7,7 +7,7 @@
   "license": "MIT",
   "packageManager": "npm@11.16.0",
   "engines": {
-    "node": "24.22.3"
+    "node": "26.15.1"
   },
   "scripts": {
     "predev": "rm -rf .next && npm run only-include-used-icons && tsx scripts/warm-api.ts &",
@@ -87,7 +87,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.11",
-    "@playwright/test": "1.57.0",
+    "@playwright/test": "1.66.0",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.0",
     "@types/d3": "^7.4.3",
@@ -119,5 +119,9 @@
     "@img/sharp-linuxmusl-x64": "0.35.5",
     "@rollup/rollup-linux-x64-gnu": "4.62.2",
     "@rollup/rollup-linux-x64-musl": "4.62.2"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "@sentry/cli": false
   }
 }

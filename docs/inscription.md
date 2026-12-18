@@ -40,12 +40,12 @@ demande est déjà chez l'équipe, qui reçoit en plus une tâche manuelle (voir
 Le formulaire propose un seul de ces blocs, selon la collectivité (`contact.tsx`,
 `getServerSideProps`).
 
-| Condition                                                                              | Bloc affiché                                     |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Au moins un opérateur avec `isPerimetre` couvre la collectivité                        | Structure de mutualisation (OPSN)                |
-| Pas d'opérateur de périmètre, RPNT (`1.1` ET `1.2`) OU (`2.2` ET email ne finissant pas par `.com`), et au moins un créneau | Rendez-vous individuel (RDV Service Public) |
-| Pas d'opérateur de périmètre, pas de créneau disponible, au moins un webinaire à venir | Webinaire de présentation                        |
-| Aucun des cas ci-dessus                                                                | « Votre demande » (précisions et services seuls) |
+| Condition                                                                                                                   | Bloc affiché                                     |
+| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Au moins un opérateur avec `isPerimetre` couvre la collectivité                                                             | Structure de mutualisation (OPSN)                |
+| Pas d'opérateur de périmètre, RPNT (`1.1` ET `1.2`) OU (`2.2` ET email ne finissant pas par `.com`), et au moins un créneau | Rendez-vous individuel (RDV Service Public)      |
+| Pas d'opérateur de périmètre, pas de créneau disponible, au moins un webinaire à venir                                      | Webinaire de présentation                        |
+| Aucun des cas ci-dessus                                                                                                     | « Votre demande » (précisions et services seuls) |
 
 Le rendez-vous et le webinaire remplacent le bloc OPSN : sans OPSN, c'est l'ANCT qui accompagne la
 collectivité. Le webinaire est le repli du rendez-vous individuel. Chaque bloc de créneaux propose
@@ -214,11 +214,11 @@ Les messages d'erreur serveur sont affichés comme du texte, jamais comme du HTM
 
 ## Caches Postgres
 
-| Clé                          | Durée   | Contenu                                      |
-| ---------------------------- | ------- | -------------------------------------------- |
-| `rendezVous:slots:v2:<url>`  | 12 min  | Pages HTML des créneaux                      |
-| `rendezVous:booking:<jeton>` | 30 min  | Session RDV Service Public d'une réservation |
-| `webinaires:caldav:<url>`    | 90 min  | Liste des webinaires (uid, titre, dates)     |
+| Clé                          | Durée  | Contenu                                      |
+| ---------------------------- | ------ | -------------------------------------------- |
+| `rendezVous:slots:v2:<url>`  | 12 min | Pages HTML des créneaux                      |
+| `rendezVous:booking:<jeton>` | 30 min | Session RDV Service Public d'une réservation |
+| `webinaires:caldav:<url>`    | 90 min | Liste des webinaires (uid, titre, dates)     |
 
 La table `cache` est créée au premier usage. Les états de réservation expirés sont purgés à chaque
 démarrage de réservation.

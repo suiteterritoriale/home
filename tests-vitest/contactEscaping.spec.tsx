@@ -16,7 +16,7 @@ const COMMUNE = {
   insee_dep: "01",
   epci_name: "CC",
   epci_siret: "24010088300012",
-  rcpnt: ["1.1"],
+  rcpnt: ["1.1", "1.2"],
   operators: [],
 };
 

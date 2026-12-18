@@ -45,6 +45,8 @@ const moduleExports = {
     // sharp otherwise uses one thread per core, each with its own buffers.
     imgOptConcurrency: 1,
     imgOptSequentialRead: true,
+    // `next dev` and `next build` otherwise write upgrade instructions to AGENTS.md.
+    agentUpgrade: false,
   },
 
   env: {
