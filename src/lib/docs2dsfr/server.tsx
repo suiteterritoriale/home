@@ -55,7 +55,7 @@ async function cachedFetch(
   options: RequestInit = {},
   forceRefresh: boolean = false,
   requiredKey: string | null = null,
-  cacheTTL: number = 4000,
+  cacheTTL: number = 90 * 60,
   staleCacheTimeout: number = 5,
   requestTimeout: number = 10,
   retries: number = 2,
@@ -69,7 +69,6 @@ async function cachedFetch(
     cacheEntry = await cache.get(cacheKey);
 
     // If we have cached data and it's not expired, return it immediately
-    // Cache for 4000 seconds (1h+)
     if (cacheEntry && !isExpired(cacheEntry, cacheTTL)) {
       return JSON.parse(cacheEntry.value.toString());
     }

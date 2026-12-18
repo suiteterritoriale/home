@@ -11,7 +11,7 @@ import {
 } from "./index";
 
 const SLOT_CACHE_KEY_PREFIX = "rendezVous:slots:v2";
-const SLOT_CACHE_TTL_SECONDS = 300;
+const SLOT_CACHE_TTL_SECONDS = 12 * 60;
 const BOOKING_CACHE_KEY_PREFIX = "rendezVous:booking:";
 const BOOKING_CACHE_TTL_SECONDS = 30 * 60;
 const REQUEST_TIMEOUT_MS = 10000;

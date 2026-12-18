@@ -75,7 +75,7 @@ envoyé par email, puis création du rendez-vous.
 - `SIGNUP_RDVSP_URL` est la page `prendre_rdv` du motif. Les créneaux sont les liens
   `…/users/rdv_wizard_step/new?starts_at=…` de la page. Le lien « semaine suivante » est suivi
   jusqu'à 6 jours de créneaux, au plus 4 pages.
-- Cache Postgres de 5 minutes. Si RDV Service Public ne répond pas, la dernière copie est servie.
+- Cache Postgres de 12 minutes, réchauffé toutes les 5 minutes par `make rdv-refresh` (cron). Si RDV Service Public ne répond pas, la dernière copie est servie.
   Sans copie, la section disparaît et le formulaire retombe sur le webinaire ou « Votre demande ».
   Si une semaine après la première ne charge pas, la liste incomplète n'est pas mise en cache : on
   garde l'ancienne copie, ou on affiche ce qui a été lu.
@@ -216,9 +216,9 @@ Les messages d'erreur serveur sont affichés comme du texte, jamais comme du HTM
 
 | Clé                          | Durée   | Contenu                                      |
 | ---------------------------- | ------- | -------------------------------------------- |
-| `rendezVous:slots:v2:<url>`  | 5 min   | Pages HTML des créneaux                      |
+| `rendezVous:slots:v2:<url>`  | 12 min  | Pages HTML des créneaux                      |
 | `rendezVous:booking:<jeton>` | 30 min  | Session RDV Service Public d'une réservation |
-| `webinaires:caldav:<url>`    | 1 heure | Liste des webinaires (uid, titre, dates)     |
+| `webinaires:caldav:<url>`    | 90 min  | Liste des webinaires (uid, titre, dates)     |
 
 La table `cache` est créée au premier usage. Les états de réservation expirés sont purgés à chaque
 démarrage de réservation.

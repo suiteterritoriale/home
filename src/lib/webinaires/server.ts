@@ -11,7 +11,7 @@ import {
 } from "./index";
 
 const CACHE_KEY_PREFIX = "webinaires:caldav";
-const CACHE_TTL_SECONDS = 3600;
+const CACHE_TTL_SECONDS = 90 * 60;
 const MAX_SLOTS = 4;
 const ALL = Number.MAX_SAFE_INTEGER;
 

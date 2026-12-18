@@ -229,6 +229,14 @@ cms-refresh:  ## Refresh the CMS
 	curl 'http://suiteterritoriale.anct.gouv.fr/actualites?refresh=1'
 .PHONY: cms-refresh
 
+rdv-refresh:  ## Refresh the cached RDV Service Public slots
+	node --import tsx scripts/refresh-cache.ts rdv
+.PHONY: rdv-refresh
+
+webinaires-refresh:  ## Refresh the cached webinaires
+	node --import tsx scripts/refresh-cache.ts webinaires
+.PHONY: webinaires-refresh
+
 # ==============================================================================
 # FRONTEND DEVELOPMENT
 
