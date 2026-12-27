@@ -101,6 +101,39 @@ const proconnect: ServicePage = {
     ],
   },
 
+  timeline: {
+    title: <>Les dates clés</>,
+    description: (
+      <>
+        ProConnect acceptera bientôt uniquement les adresses professionnelles nominatives, sur le
+        nom de domaine de votre collectivité (ex&nbsp;:&nbsp;prenom.nom@nomdemairie.fr). Anticipez
+        dès maintenant les délais pour obtenir une adresse conforme.
+      </>
+    ),
+    steps: [
+      {
+        title: <>À partir du 1er&nbsp;avril&nbsp;2027 - Création de compte</>,
+        description: (
+          <>
+            Seules les adresses avec les prérequis seront acceptées
+            <br />
+            <strong>pour créer un compte.</strong>
+          </>
+        ),
+      },
+      {
+        title: <>À partir du 1er&nbsp;janvier&nbsp;2028 - Connexion</>,
+        description: (
+          <>
+            Seules les adresses avec les prérequis seront acceptées
+            <br />
+            <strong>pour se connecter.</strong>
+          </>
+        ),
+      },
+    ],
+  },
+
   emailCheck: true,
 
   partners: {

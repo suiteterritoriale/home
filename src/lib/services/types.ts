@@ -167,7 +167,7 @@ export type ServiceOffersBlock = {
 export type ServiceTimelineBlock = {
   title: ReactNode;
   description: ReactNode;
-  steps: ServiceLink[];
+  steps: ServiceStep[];
 };
 
 export type DeploymentStatKey = "identityProviders" | "proconnectedOrganizations";

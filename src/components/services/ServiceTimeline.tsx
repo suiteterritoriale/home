@@ -13,29 +13,36 @@ export default function ServiceTimeline({ block }: { block: ServiceTimelineBlock
 
       <ol className={fr.cx("fr-raw-list", "fr-grid-row", "fr-grid-row--gutters")}>
         {block.steps.map((step, index) => (
-          <li key={index} className={`${fr.cx("fr-col-12", "fr-col-md-4")} ${styles.timelineStep}`}>
+          <li
+            key={index}
+            className={`${fr.cx("fr-col-12", block.steps.length === 2 ? "fr-col-md-6" : "fr-col-md-4")} ${styles.timelineStep}`}
+          >
             <span className={styles.timelineNumber} aria-hidden="true">
               {index + 1}
             </span>
             <div
-              className={`${fr.cx("fr-p-2w")} ${styles.linkCard} ${styles.timelineCard} ${styles.interactiveCard}`}
+              className={`${fr.cx("fr-p-2w")} ${styles.linkCard} ${styles.timelineCard} ${step.href ? styles.interactiveCard : ""}`}
             >
-              <p className={fr.cx("fr-text--md", "fr-text--bold", "fr-mb-0")}>
-                <Link
-                  href={step.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={fr.cx(
-                    "fr-link",
-                    "fr-raw-link",
-                    "fr-link--icon-right",
-                    "fr-icon-arrow-right-up-line",
-                  )}
-                >
-                  <span className={styles.linkCardOverlay} aria-hidden="true" />
-                  {step.text}
-                </Link>
-              </p>
+              <h3 className={`${fr.cx("fr-text--lg", "fr-mb-1v")} ${styles.timelineTitle}`}>
+                {step.href ? (
+                  <Link
+                    href={step.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={fr.cx(
+                      "fr-raw-link",
+                      "fr-link--icon-right",
+                      "fr-icon-arrow-right-up-line",
+                    )}
+                  >
+                    <span className={styles.linkCardOverlay} aria-hidden="true" />
+                    {step.title}
+                  </Link>
+                ) : (
+                  step.title
+                )}
+              </h3>
+              <p className={fr.cx("fr-text--sm", "fr-mb-0")}>{step.description}</p>
             </div>
           </li>
         ))}
