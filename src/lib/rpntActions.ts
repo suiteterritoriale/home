@@ -106,7 +106,7 @@ export const RPNT_ACTIONS: RpntAction[] = [
     title: "Authentifier et déclarer le site internet ou la messagerie détectés",
     description:
       "Le site internet ou l'adresse de messagerie déclarés sur Service-Public.gouv.fr sont absents ou non conformes (domaine générique, extension non souveraine...), mais une recherche automatisée en a identifié qui semblent officiels. La collectivité doit vérifier qu'ils sont bien les siens, puis les déclarer.",
-    criteria: ["1.1", "1.2", "2.1", "2.2"],
+    criteria: ["1.1", "2.1"],
     helpUrl: ANNUAIRE_URL,
     // Both columns are only set when better than what is declared, see
     // propositions_to_declare in data/tasks/sync.py
