@@ -354,6 +354,17 @@ export default function CommuneInfo({
           )}
         </>
       )}
+
+      {commune.website_proposed && (
+        <MessageLine severity="info">
+          Une recherche automatisée a identifié un site internet qui semble être celui de la
+          collectivité&nbsp;:{" "}
+          <Link href={commune.website_proposed} target="_blank" rel="noopener noreferrer">
+            {commune.website_proposed}
+          </Link>
+          . S&rsquo;il s&rsquo;agit bien du vôtre, vous devez le déclarer sur {dilaUpdateLink}.
+        </MessageLine>
+      )}
     </>
   );
 
@@ -574,6 +585,14 @@ export default function CommuneInfo({
             </MessageLine>
           )}
         </>
+      )}
+
+      {commune.email_proposed && (
+        <MessageLine severity="info">
+          Une recherche automatisée a identifié une adresse de messagerie qui semble être celle de
+          la collectivité&nbsp;: <strong>{commune.email_proposed}</strong>. S&rsquo;il s&rsquo;agit
+          bien de la vôtre, vous devez la déclarer sur {dilaUpdateLink}.
+        </MessageLine>
       )}
     </>
   );

@@ -812,18 +812,25 @@ def associate_conformance_to_orgs(orgs: list):
 
 
 def propositions_to_declare(org: dict):
-    """The crawled (website, email) of a commune, each None unless the commune declares
-    nothing at all for it on Service-Public."""
+    """The crawled (website, email) of a commune, each None unless declaring it would
+    fulfil more of the RPNT criteria 1.1 and 1.2 (website) or 2.1 and 2.2 (email)."""
 
     # The insee_com of the other types is their chef-lieu's
     if org["type"] != "commune":
         return None, None
 
     proposition = PROPOSITIONS.get(org["insee_com"], {})
-    issues = org["_st_conformite"]
+    website = proposition.get("website")
+    email = proposition.get("email")
+    declared = org["_st_rcpnt"]
+    proposed = get_rcpnt_conformance(validate_conformance(email or "", website or ""))
+
+    def improves(criteria):
+        return proposed & criteria > declared & criteria
+
     return (
-        proposition.get("website") if "WEBSITE_MISSING" in issues else None,
-        proposition.get("email") if "EMAIL_MISSING" in issues else None,
+        website if improves({"1.1", "1.2"}) else None,
+        email if improves({"2.1", "2.2"}) else None,
     )
 
 

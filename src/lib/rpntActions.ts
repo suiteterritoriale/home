@@ -105,11 +105,11 @@ export const RPNT_ACTIONS: RpntAction[] = [
     id: "declarer-existant",
     title: "Authentifier et déclarer le site internet ou la messagerie détectés",
     description:
-      "Aucun site internet ou aucune adresse de messagerie n'est déclaré sur Service-Public.gouv.fr, mais une recherche automatisée en a identifié qui semblent officiels. La collectivité doit vérifier qu'ils sont bien les siens, puis les déclarer.",
-    criteria: ["1.1", "2.1"],
+      "Le site internet ou l'adresse de messagerie déclarés sur Service-Public.gouv.fr sont absents ou non conformes (domaine générique, extension non souveraine...), mais une recherche automatisée en a identifié qui semblent officiels. La collectivité doit vérifier qu'ils sont bien les siens, puis les déclarer.",
+    criteria: ["1.1", "1.2", "2.1", "2.2"],
     helpUrl: ANNUAIRE_URL,
-    // Both columns are only set when nothing is declared, see propositions_to_declare in
-    // data/tasks/sync.py
+    // Both columns are only set when better than what is declared, see
+    // propositions_to_declare in data/tasks/sync.py
     matches: sql`(o.website_proposed IS NOT NULL OR o.email_proposed IS NOT NULL)`,
     exportColumn: {
       name: "a_declarer",
