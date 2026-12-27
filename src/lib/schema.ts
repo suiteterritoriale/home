@@ -46,6 +46,9 @@ export const organizations = pgTable(
     email_domain: text("email_domain"),
     email_tld: text("email_tld"),
     email_metadata: jsonb("email_metadata").$type<Record<string, string>>(),
+    // Found by crawling, set only when nothing is declared on Service-Public
+    website_proposed: text("website_proposed"),
+    email_proposed: text("email_proposed"),
     epci_name: text("epci_name"),
     epci_siren: text("epci_siren"),
     epci_siret: text("epci_siret"),

@@ -24,6 +24,8 @@ interface Organization {
   email_domain: string | null;
   website_metadata: Record<string, string> | null;
   email_metadata: Record<string, string> | null;
+  website_proposed: string | null;
+  email_proposed: string | null;
   website_tld: string | null;
   email_tld: string | null;
   epci_name: string | null;
@@ -168,6 +170,8 @@ async function importOrganizations(dumpsDir: string) {
         website_tld: commune.website_tld || null,
         website_metadata: commune.website_metadata || null,
         email_metadata: commune.email_metadata || null,
+        website_proposed: commune.website_proposed || null,
+        email_proposed: commune.email_proposed || null,
         issues: commune.issues,
         issues_last_checked: commune.issues_last_checked
           ? new Date(commune.issues_last_checked)

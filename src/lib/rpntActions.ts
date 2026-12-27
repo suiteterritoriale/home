@@ -15,7 +15,8 @@ export type RpntAction = {
   helpUrl?: string;
   matches: SQL;
   // Column added to the CSV export and to the list of the action, on top of the usual ones.
-  // The SQL yields one of the keys of `values`, whose French labels the list displays.
+  // The list displays the French label of the SQL result in `values`, or the result itself
+  // when it has none.
   exportColumn?: { name: string; label: string; values: Record<string, string>; sql: SQL };
 };
 
@@ -97,8 +98,26 @@ const PARKING_HELP_URL =
   "https://aide.suite.anct.gouv.fr/socle/domaines/afficher-une-page-sur-son-domaine-sans-avoir-de-site-internet";
 const DOMAINES_URL = "/services/domaines";
 const MESSAGES_URL = "/services/messages";
+const ANNUAIRE_URL = "/services/annuaire";
 
 export const RPNT_ACTIONS: RpntAction[] = [
+  {
+    id: "declarer-existant",
+    title: "Authentifier et déclarer le site internet ou la messagerie détectés",
+    description:
+      "Aucun site internet ou aucune adresse de messagerie n'est déclaré sur Service-Public.gouv.fr, mais une recherche automatisée en a identifié qui semblent officiels. La collectivité doit vérifier qu'ils sont bien les siens, puis les déclarer.",
+    criteria: ["1.1", "2.1"],
+    helpUrl: ANNUAIRE_URL,
+    // Both columns are only set when nothing is declared, see propositions_to_declare in
+    // data/tasks/sync.py
+    matches: sql`(o.website_proposed IS NOT NULL OR o.email_proposed IS NOT NULL)`,
+    exportColumn: {
+      name: "a_declarer",
+      label: "À vérifier et déclarer",
+      values: {},
+      sql: sql`concat_ws(', ', o.website_proposed, o.email_proposed)`,
+    },
+  },
   {
     id: "parking",
     title: "Publier une page de présence minimale sur le domaine existant",

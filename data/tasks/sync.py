@@ -34,6 +34,7 @@ from .defs import (
     HARDCODED_COMMUNES,
     HARDCODED_DEPARTEMENT_SIRENS,
     HARDCODED_DILA_SIRETS,
+    PROPOSITIONS,
 )
 from .dumps import (
     add_dila_issue,
@@ -810,6 +811,22 @@ def associate_conformance_to_orgs(orgs: list):
         logger.info(f" - {issue}: {sum(1 for org in orgs if issue.name in org['_st_conformite'])}")
 
 
+def propositions_to_declare(org: dict):
+    """The crawled (website, email) of a commune, each None unless the commune declares
+    nothing at all for it on Service-Public."""
+
+    # The insee_com of the other types is their chef-lieu's
+    if org["type"] != "commune":
+        return None, None
+
+    proposition = PROPOSITIONS.get(org["insee_com"], {})
+    issues = org["_st_conformite"]
+    return (
+        proposition.get("website") if "WEBSITE_MISSING" in issues else None,
+        proposition.get("email") if "EMAIL_MISSING" in issues else None,
+    )
+
+
 def create_new_dumps(orgs: list):
     """Create new dumps of the orgs"""
 
@@ -880,6 +897,8 @@ def create_new_dumps(orgs: list):
         url_sp = org.get("_st_dila", {}).get("url_service_public") or None
         id_sp = org.get("_st_dila", {}).get("id") or None
 
+        website_proposed, email_proposed = propositions_to_declare(org)
+
         # Is it currently active in Suite territoriale ?
         st_active = False
 
@@ -898,6 +917,8 @@ def create_new_dumps(orgs: list):
                 "issues_last_checked": str(org.get("_st_conformite_checks_dt") or ""),
                 "email_official": email_official,
                 "email_metadata": org.get("_st_email_metadata") or None,
+                "website_proposed": website_proposed,
+                "email_proposed": email_proposed,
                 "website_url": website_official,
                 "website_domain": website_domain,
                 "email_domain": email_domain,

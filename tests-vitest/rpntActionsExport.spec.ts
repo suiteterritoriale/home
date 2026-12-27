@@ -47,7 +47,8 @@ beforeAll(async () => {
       insee_geo text, zipcode text, epci_name text, epci_siren text, epci_siret text,
       epci_population integer, insee_dep text, dep_siret text, insee_reg text, region_siret text,
       email_official text, website_url text, phone text, rcpnt text[], service_public_url text,
-      issues text[], email_domain text, website_metadata jsonb
+      issues text[], email_domain text, website_metadata jsonb,
+      website_proposed text, email_proposed text
     );
     CREATE TABLE st_operators (id uuid PRIMARY KEY, name text, status text);
     CREATE TABLE st_organizations_to_operators (
@@ -64,6 +65,14 @@ beforeAll(async () => {
   await insert("7", "Attente suspendue", null, "parking-suspended");
   await insert("8", "Page ANCT", null, "parking-anct");
   await insert("9", "Site WordPress", null, "wordpress");
+  await insert("10", "Site trouvé", ["WEBSITE_MISSING"]);
+  await insert("11", "Tout trouvé", ["WEBSITE_MISSING", "EMAIL_MISSING"]);
+  await insert("12", "Messagerie trouvée", ["EMAIL_MISSING"]);
+  await insert("13", "Rien trouvé", ["WEBSITE_MISSING", "EMAIL_MISSING"]);
+  await client.exec(`
+    UPDATE st_organizations SET website_proposed = 'https://trouve.fr/' WHERE siret IN ('10', '11');
+    UPDATE st_organizations SET email_proposed = 'mairie@trouve.fr' WHERE siret IN ('11', '12');
+  `);
 });
 
 type ApiHandler = (req: NextApiRequest, res: NextApiResponse) => unknown;
@@ -196,6 +205,26 @@ test("the placeholder page action matches every parking-* provider except the AN
   expect(csv.split("\n")[0].split(";")).toContain("page_attente");
   expect(csv).not.toContain("Page ANCT");
   expect(csv).not.toContain("Site WordPress");
+});
+
+test("the declaration action lists the crawled website and email of each collectivité", async () => {
+  const { body } = await call(listHandler, {
+    action: "declarer-existant",
+    sort: "name",
+    order: "asc",
+  });
+  const { rows } = JSON.parse(body!);
+
+  expect(rows.map((row: { name: string; extra: string }) => [row.name, row.extra])).toEqual([
+    ["Messagerie trouvée", "mairie@trouve.fr"],
+    ["Site trouvé", "https://trouve.fr/"],
+    ["Tout trouvé", "https://trouve.fr/, mairie@trouve.fr"],
+  ]);
+
+  const csv = (await exportCsv("declarer-existant")).body!;
+  expect(csv.split("\n")[0].split(";")).toContain("a_declarer");
+  expect(csv).toContain("https://trouve.fr/, mairie@trouve.fr");
+  expect(csv).not.toContain("Rien trouvé");
 });
 
 test("the placeholder page action converts to the ANCT page, criterion 1.1", () => {

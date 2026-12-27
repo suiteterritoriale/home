@@ -1,3 +1,4 @@
+import csv
 import json
 from pathlib import Path
 
@@ -235,6 +236,21 @@ def _load_domains(name):
 GENERIC_EMAIL_DOMAINS = _load_domains("generic_email_domains")
 DOMAIN_EXTENSIONS_ALLOWED = _load_domains("extensions_allowed")
 GENERIC_WEBSITE_DOMAINS = _load_domains("generic_website_domains")
+
+
+def _load_propositions():
+    with (_DOMAINS_FILE.parent / "propositions.csv").open(encoding="utf-8", newline="") as f:
+        return {
+            row["code_insee"]: {
+                "website": row["site_propose"] or None,
+                "email": row["courriel_propose"] or None,
+            }
+            for row in csv.DictReader(f, delimiter=";")
+        }
+
+
+# Possibly official websites and emails of communes, found by crawling. By INSEE code.
+PROPOSITIONS = _load_propositions()
 
 # Domains a declared website is allowed to redirect to — as a final target or as
 # an intermediary step — without breaking RPNT criterion 1.6 ("the site declared
